@@ -1,0 +1,13 @@
+fastapi==0.115.6
+uvicorn[standard]==0.34.0
+aiosqlite==0.20.0
+pandas==2.2.3
+openpyxl==3.1.5
+rapidfuzz==3.10.1
+pydantic==2.10.3
+google-genai==1.14.0
+python-multipart==0.0.20
+xlrd==2.0.1
+tabulate==0.9.0
+pdfplumber==0.11.11
+pypdf==7.1.1

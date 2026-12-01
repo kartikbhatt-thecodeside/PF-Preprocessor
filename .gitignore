@@ -1,0 +1,41 @@
+# Python / Backend
+venv/
+backend/venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Client Payroll Data, Uploads, Exports & Local Database (NEVER commit private employee data!)
+backend/data/
+data/
+*.db
+*.sqlite
+*.sqlite3
+*.xlsx
+*.xls
+*.csv
+*.pdf
+
+# Temporary Scratch / Debug Files
+backend/prototype*
+backend/step408.json
+
+# Node / Frontend
+node_modules/
+frontend/node_modules/
+frontend/dist/
+dist/
+build/
+*.tsbuildinfo
+.vite/
+
+# Environment Variables & Secrets
+.env
+.env.*
+
+# OS / Editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

@@ -1,0 +1,81 @@
+"""Excel export service for writing matched payroll data back to the base template."""
+
+from openpyxl.workbook import Workbook
+
+from config import Settings
+from models.schemas import MatchResult, MatchStatus
+
+
+def write_updated_base(
+    workbook: Workbook, matches: list[MatchResult], output_path: str
+) -> str:
+    """Write confirmed match data into the base workbook and save.
+
+    Column mapping (1-indexed):
+        E (5) = pay_days
+        F (6) = pf_wage
+        G (7) = esi_wage
+        H (8) = gross_wage
+
+    Business Rule:
+        Employees in the customer software base template who do NOT appear in the
+        client's monthly payroll file are ex-employees who no longer work at the company.
+        They MUST be ignored/removed from the final exported Excel. Only active,
+        confirmed employees are preserved.
+
+    Preserves:
+        - Row 1: Metadata row untouched.
+        - Row 2: Headers untouched.
+        - Rows 3+: Only confirmed active employees who were present in the client file.
+
+    Args:
+        workbook: The base template workbook (with formulas/formatting preserved).
+        matches: List of MatchResult objects from the matching engine.
+        output_path: Destination file path for the saved workbook.
+
+    Returns:
+        The output_path where the workbook was saved.
+    """
+    ws = workbook.active
+
+    # Identify base row indices that were confirmed matches
+    matched_base_indices: set[int] = set()
+    for match in matches:
+        if (
+            match.confirmed
+            and match.match_status != MatchStatus.UNMATCHED
+            and match.base_row_index is not None
+        ):
+            matched_base_indices.add(match.base_row_index)
+
+    # 1. Write matched values to the corresponding base rows
+    for match in matches:
+        if not match.confirmed or match.match_status == MatchStatus.UNMATCHED:
+            continue
+
+        if match.base_row_index is None:
+            continue
+
+        excel_row = match.base_row_index + 3
+
+        if match.pay_days is not None:
+            ws.cell(row=excel_row, column=5, value=match.pay_days)
+
+        if match.pf_wage is not None:
+            ws.cell(row=excel_row, column=6, value=match.pf_wage)
+
+        if match.esi_wage is not None:
+            ws.cell(row=excel_row, column=7, value=match.esi_wage)
+
+        if match.gross_wage is not None:
+            ws.cell(row=excel_row, column=8, value=match.gross_wage)
+
+    # 2. Ignore/delete all rows in base template that were not in client input file
+    # Iterate from bottom to top so row indices remain valid during deletion
+    for row in range(ws.max_row, 2, -1):
+        base_idx = row - 3
+        if base_idx not in matched_base_indices:
+            ws.delete_rows(row, 1)
+
+    workbook.save(output_path)
+    return output_path
