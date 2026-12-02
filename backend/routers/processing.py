@@ -1,14 +1,11 @@
+import asyncio
 import os
 import json
 from fastapi import APIRouter, HTTPException
-from typing import Any
 from models.schemas import ProcessResponse, SessionSummary
 from config import Settings
 import database
 from services import file_parser, gemini_extractor, matching_engine, deterministic_extractor
-
-# Global workbook store to keep parsed workbooks in memory across requests
-_workbook_store: dict[str, Any] = {}
 
 router = APIRouter(prefix="/api", tags=["processing"])
 
@@ -35,16 +32,20 @@ async def process_session(session_id: str) -> ProcessResponse:
     client_path = os.path.join(Settings.UPLOAD_DIR, session_id, client_filename)
     file_ext = os.path.splitext(client_filename)[1].lower()
 
-    # Step 1: Parse base template
-    workbook, base_employees = file_parser.parse_base_template(base_path)
+    # Step 1: Parse base template (offloaded from event loop for concurrent users)
+    _, base_employees = await asyncio.to_thread(file_parser.parse_base_template, base_path)
 
     # Step 2: Attempt fast deterministic extraction (supports .xlsx, .xls, .csv, and structured .pdf)
-    extraction_result = deterministic_extractor.try_deterministic_extraction(client_path, file_ext)
+    extraction_result = await asyncio.to_thread(
+        deterministic_extractor.try_deterministic_extraction, client_path, file_ext
+    )
 
     # Step 3: If deterministic returned no employees, fall back to full AI extraction;
     # otherwise, if GEMINI_API_KEY is available, run lightweight AI column verification on sample rows
     if extraction_result is None or not extraction_result.employees:
-        client_content, is_pdf = file_parser.parse_client_file(client_path, file_ext)
+        client_content, is_pdf = await asyncio.to_thread(
+            file_parser.parse_client_file, client_path, file_ext
+        )
         ai_result = await gemini_extractor.extract_employees(client_content, is_pdf)
         if ai_result.employees or extraction_result is None:
             extraction_result = ai_result
@@ -69,8 +70,9 @@ async def process_session(session_id: str) -> ProcessResponse:
             )
             extraction_result.extraction_notes = (extraction_result.extraction_notes or "") + ai_note
 
-    # Step 4: Match employees
-    summary = matching_engine.match_employees(
+    # Step 4: Match employees (offloaded from event loop)
+    summary = await asyncio.to_thread(
+        matching_engine.match_employees,
         base_employees,
         extraction_result.employees,
         pf_rate,
@@ -78,9 +80,6 @@ async def process_session(session_id: str) -> ProcessResponse:
         extraction_result.extraction_notes,
     )
     summary.base_file_name = session.get("base_file_name")
-
-    # Store workbook in memory for later export
-    _workbook_store[session_id] = workbook
 
     # Serialize summary and update session in DB
     summary_dict = summary.model_dump() if hasattr(summary, "model_dump") else summary.dict()

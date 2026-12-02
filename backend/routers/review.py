@@ -1,5 +1,6 @@
 """Review and export router."""
 
+import asyncio
 import os
 import json
 from fastapi import APIRouter, HTTPException
@@ -7,7 +8,6 @@ from fastapi.responses import FileResponse
 from models.schemas import ReviewUpdate, SessionSummary, MatchResult, MatchStatus, AuditReport, AuditSeverity
 from config import Settings
 from services import excel_writer, file_parser, audit_service
-from routers.processing import _workbook_store
 import database
 
 router = APIRouter(prefix="/api", tags=["review"])
@@ -160,7 +160,9 @@ async def export_session(session_id: str, force: bool = False):
 
     # Pre-flight compliance check
     if not force:
-        deterministic_issues = audit_service.run_deterministic_audit(summary, pf_rate=pf_rate)
+        deterministic_issues = await asyncio.to_thread(
+            audit_service.run_deterministic_audit, summary, pf_rate
+        )
         critical_issues = [i for i in deterministic_issues if i.severity == AuditSeverity.CRITICAL]
         if critical_issues:
             err_details = "; ".join(f"{i.employee_name}: {i.description}" for i in critical_issues[:3])
@@ -169,14 +171,14 @@ async def export_session(session_id: str, force: bool = False):
                 detail=f"Export blocked by Audit Gate: {len(critical_issues)} critical compliance errors detected. ({err_details}). Resolve issues in review or pass force=true to bypass.",
             )
 
-    # Load a fresh copy of the base template for export so row deletions don't affect in-memory cache
+    # Load a fresh copy of the base template for export
     base_path = os.path.join(Settings.UPLOAD_DIR, session_id, "base_template.xlsx")
     if not os.path.isfile(base_path):
         raise HTTPException(
             status_code=404,
             detail="Base template file not found. Please re-upload.",
         )
-    workbook, _ = file_parser.parse_base_template(base_path)
+    workbook, _ = await asyncio.to_thread(file_parser.parse_base_template, base_path)
 
     # Collect confirmed matches (confirmed=True and not UNMATCHED)
     confirmed_matches = [
@@ -185,7 +187,8 @@ async def export_session(session_id: str, force: bool = False):
         if m.confirmed and m.match_status != MatchStatus.UNMATCHED
     ]
 
-    # Write output file using original base file upload name (always .xlsx)
+    # Write output file using full session_id prefix on disk (collision-free) while
+    # returning the exact uploaded base filename to the user's browser
     raw_base_name = os.path.basename(session.get("base_file_name") or "").strip()
     if raw_base_name:
         stem, _ = os.path.splitext(raw_base_name)
@@ -195,10 +198,12 @@ async def export_session(session_id: str, force: bool = False):
         download_filename = f"updated_base_{session_id[:8]}.xlsx"
 
     output_path = os.path.join(
-        Settings.OUTPUT_DIR, f"{session_id[:8]}_{download_filename}"
+        Settings.OUTPUT_DIR, f"{session_id}_{download_filename}"
     )
     os.makedirs(Settings.OUTPUT_DIR, exist_ok=True)
-    excel_writer.write_updated_base(workbook, confirmed_matches, output_path)
+    await asyncio.to_thread(
+        excel_writer.write_updated_base, workbook, confirmed_matches, output_path
+    )
 
     return FileResponse(
         path=output_path,

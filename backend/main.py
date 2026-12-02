@@ -6,7 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from config import Settings
 import database
-from routers import clients, upload, processing, review
+from routers import clients, upload, processing, review, settings
 
 app = FastAPI(title="Payroll & PF Challan Pre-Processor", version="1.0.0")
 
@@ -25,6 +25,7 @@ app.include_router(clients.router)
 app.include_router(upload.router)
 app.include_router(processing.router)
 app.include_router(review.router)
+app.include_router(settings.router)
 
 
 @app.on_event("startup")
@@ -38,6 +39,12 @@ async def startup():
         os.makedirs(db_dir, exist_ok=True)
 
     await database.init_db()
+
+    # Load saved GEMINI_API_KEY from SQLite if not already set in OS environment
+    if not os.environ.get("GEMINI_API_KEY"):
+        saved_key = await database.get_setting("gemini_api_key")
+        if saved_key and saved_key.strip():
+            os.environ["GEMINI_API_KEY"] = saved_key.strip()
 
 
 # Serve frontend static files (SPA)

@@ -149,6 +149,32 @@ def test_api_upload_process_review_export():
                 assert rej_summary["unmatched"] == summary["unmatched"] + 1
                 assert len(rej_summary["unmatched_client"]) == rej_summary["unmatched"]
 
+            # 7. Test System Settings (LAN URL & Gemini API Key save/mask/clear)
+            prev_env_key = os.environ.get("GEMINI_API_KEY")
+            try:
+                sys_res = client.get("/api/settings/system")
+                assert sys_res.status_code == 200
+                sys_data = sys_res.json()
+                assert "share_url" in sys_data
+                assert sys_data["share_url"].startswith("http://")
+                assert ":8000" in sys_data["share_url"]
+
+                save_res = client.put("/api/settings/ai-key", json={"api_key": "AIzaSyTestKey1234567890ABCD"})
+                assert save_res.status_code == 200
+                save_data = save_res.json()
+                assert save_data["ai_configured"] is True
+                assert save_data["ai_source"] == "saved_settings"
+                assert save_data["masked_api_key"] == "AIza••••ABCD"
+
+                del_res = client.delete("/api/settings/ai-key")
+                assert del_res.status_code == 200
+                assert del_res.json()["ai_configured"] is False
+            finally:
+                if prev_env_key is not None:
+                    os.environ["GEMINI_API_KEY"] = prev_env_key
+                else:
+                    os.environ.pop("GEMINI_API_KEY", None)
+
             print("\nALL API ENDPOINTS TESTED AND PASSED PERFECTLY!")
 
     finally:

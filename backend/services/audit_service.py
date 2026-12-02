@@ -10,8 +10,10 @@ Provides a 2-tier audit gate:
    - Forensic analysis of human edits, name equivalences, and subtle anomalies.
 """
 
+import asyncio
 import json
 import logging
+import os
 import re
 from typing import Any
 from rapidfuzz import fuzz
@@ -456,9 +458,11 @@ async def run_ai_audit_agent(
     pf_rate: float = 0.12,
 ) -> tuple[str | None, list[AuditIssue]]:
     """Run an independent LLM forensic audit pass over confirmed records and human decisions."""
-    try:
-        client = genai.Client()
+    api_key = os.environ.get("GEMINI_API_KEY", "").strip()
+    if not api_key:
+        return None, []
 
+    try:
         # Build payload of confirmed rows and human decisions for the auditor
         confirmed_records = []
         base_map = {b.row_index: b for b in summary.base_employees}
@@ -541,16 +545,20 @@ Return a JSON object adhering to this schema:
             "required": ["summary", "ai_detected_issues"],
         }
 
-        response = client.models.generate_content(
-            model=Settings.GEMINI_MODEL,
-            contents=[audit_prompt],
-            config=types.GenerateContentConfig(
-                response_mime_type="application/json",
-                response_schema=response_schema,
-            ),
-        )
+        def _call_audit() -> str:
+            client = genai.Client(api_key=api_key)
+            response = client.models.generate_content(
+                model=Settings.GEMINI_MODEL,
+                contents=[audit_prompt],
+                config=types.GenerateContentConfig(
+                    response_mime_type="application/json",
+                    response_schema=response_schema,
+                ),
+            )
+            return response.text
 
-        data = json.loads(response.text)
+        raw_text = await asyncio.to_thread(_call_audit)
+        data = json.loads(raw_text)
         ai_summary = data.get("summary")
         additional_issues: list[AuditIssue] = []
 

@@ -53,4 +53,4 @@ def open_browser():
 if __name__ == "__main__":
     print("Starting PF-Preprocessor... Please keep this window open while using the app.")
     threading.Thread(target=open_browser, daemon=True).start()
-    uvicorn.run(app, host="127.0.0.1", port=8000, log_level="warning")
+    uvicorn.run(app, host="0.0.0.0", port=8000, log_level="warning")

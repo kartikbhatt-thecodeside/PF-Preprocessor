@@ -1,5 +1,6 @@
 """AI extraction & semantic classification service using Gemini for Indian payroll data."""
 
+import asyncio
 import base64
 import json
 import logging
@@ -137,20 +138,25 @@ async def ai_classify_sheet_columns(sample_markdown: str) -> dict | None:
 
     Returns None gracefully if GEMINI_API_KEY is not set or the API call fails.
     """
-    if not os.environ.get("GEMINI_API_KEY"):
+    api_key = os.environ.get("GEMINI_API_KEY", "").strip()
+    if not api_key:
         return None
 
     try:
-        client = genai.Client()
-        response = client.models.generate_content(
-            model=Settings.GEMINI_MODEL,
-            contents=[COLUMN_CLASSIFY_PROMPT + "\n\nSample Payroll Rows:\n\n" + sample_markdown],
-            config=types.GenerateContentConfig(
-                response_mime_type="application/json",
-                response_schema=COLUMN_CLASSIFY_SCHEMA,
-            ),
-        )
-        return json.loads(response.text)
+        def _call_classify() -> str:
+            client = genai.Client(api_key=api_key)
+            response = client.models.generate_content(
+                model=Settings.GEMINI_MODEL,
+                contents=[COLUMN_CLASSIFY_PROMPT + "\n\nSample Payroll Rows:\n\n" + sample_markdown],
+                config=types.GenerateContentConfig(
+                    response_mime_type="application/json",
+                    response_schema=COLUMN_CLASSIFY_SCHEMA,
+                ),
+            )
+            return response.text
+
+        raw_text = await asyncio.to_thread(_call_classify)
+        return json.loads(raw_text)
     except Exception as exc:
         logger.info(f"AI column classifier skipped/unavailable: {exc}")
         return None
@@ -216,16 +222,15 @@ async def extract_employees(
     Returns:
         An ExtractionResult containing the list of extracted employees.
     """
-    if not os.environ.get("GEMINI_API_KEY"):
+    api_key = os.environ.get("GEMINI_API_KEY", "").strip()
+    if not api_key:
         logger.warning("GEMINI_API_KEY is not set in environment.")
         return ExtractionResult(
             employees=[],
-            extraction_notes="AI extraction skipped: GEMINI_API_KEY is not set on the host PC. Set GEMINI_API_KEY to enable AI parsing for unstructured files.",
+            extraction_notes="AI extraction skipped: GEMINI_API_KEY is not set on the host PC. Configure it in Settings to enable AI parsing for unstructured files.",
         )
 
     try:
-        client = genai.Client()
-
         # Build contents list
         if is_pdf:
             contents = [
@@ -242,18 +247,23 @@ async def extract_employees(
                 + client_file_content
             ]
 
-        # Call Gemini
-        response = client.models.generate_content(
-            model=Settings.GEMINI_MODEL,
-            contents=contents,
-            config=types.GenerateContentConfig(
-                response_mime_type="application/json",
-                response_schema=RESPONSE_SCHEMA,
-            ),
-        )
+        # Call Gemini in worker thread so concurrent LAN users are never blocked
+        def _call_extract() -> str:
+            client = genai.Client(api_key=api_key)
+            response = client.models.generate_content(
+                model=Settings.GEMINI_MODEL,
+                contents=contents,
+                config=types.GenerateContentConfig(
+                    response_mime_type="application/json",
+                    response_schema=RESPONSE_SCHEMA,
+                ),
+            )
+            return response.text
+
+        raw_text = await asyncio.to_thread(_call_extract)
 
         # Parse response
-        data = json.loads(response.text)
+        data = json.loads(raw_text)
         employees = [_build_extracted_employee(emp) for emp in data.get("employees", [])]
 
         return ExtractionResult(

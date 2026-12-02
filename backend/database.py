@@ -14,7 +14,10 @@ async def init_db() -> None:
     """Initialize the database and create tables if they don't exist."""
     os.makedirs(os.path.dirname(settings.DATABASE_PATH), exist_ok=True)
 
-    async with aiosqlite.connect(settings.DATABASE_PATH) as db:
+    async with aiosqlite.connect(settings.DATABASE_PATH, timeout=30.0) as db:
+        await db.execute("PRAGMA journal_mode=WAL")
+        await db.execute("PRAGMA synchronous=NORMAL")
+        await db.execute("PRAGMA busy_timeout=30000")
         await db.execute("""
             CREATE TABLE IF NOT EXISTS clients (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -40,13 +43,21 @@ async def init_db() -> None:
                 updated_at TEXT DEFAULT CURRENT_TIMESTAMP
             )
         """)
+        await db.execute("""
+            CREATE TABLE IF NOT EXISTS app_settings (
+                key TEXT PRIMARY KEY,
+                value TEXT,
+                updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
         await db.commit()
 
 
 @asynccontextmanager
 async def get_db() -> AsyncGenerator[aiosqlite.Connection, None]:
     """Async context manager that yields an aiosqlite connection."""
-    db = await aiosqlite.connect(settings.DATABASE_PATH)
+    db = await aiosqlite.connect(settings.DATABASE_PATH, timeout=30.0)
+    await db.execute("PRAGMA busy_timeout=30000")
     db.row_factory = aiosqlite.Row
     try:
         yield db
@@ -242,3 +253,39 @@ async def update_session(
             "result_data": result_data if result_data is not None else current["result_data"],
         }
         return updated
+
+
+# ---------------------------------------------------------------------------
+# App Settings CRUD (persisted configuration e.g. GEMINI_API_KEY)
+# ---------------------------------------------------------------------------
+
+
+async def get_setting(key: str) -> str | None:
+    """Return a saved application setting value by key, or None."""
+    async with get_db() as db:
+        cursor = await db.execute(
+            "SELECT value FROM app_settings WHERE key = ?", (key,)
+        )
+        row = await cursor.fetchone()
+        return str(row["value"]) if row and row["value"] is not None else None
+
+
+async def set_setting(key: str, value: str) -> None:
+    """Insert or update an application setting."""
+    async with get_db() as db:
+        await db.execute(
+            """
+            INSERT INTO app_settings (key, value, updated_at)
+            VALUES (?, ?, CURRENT_TIMESTAMP)
+            ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = CURRENT_TIMESTAMP
+            """,
+            (key, value),
+        )
+        await db.commit()
+
+
+async def delete_setting(key: str) -> None:
+    """Delete an application setting if it exists."""
+    async with get_db() as db:
+        await db.execute("DELETE FROM app_settings WHERE key = ?", (key,))
+        await db.commit()

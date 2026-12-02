@@ -1,5 +1,12 @@
 import axios from 'axios';
-import { ClientConfig, SessionSummary, ReviewUpdateItem, AuditReport } from '../types';
+import {
+  ClientConfig,
+  SessionSummary,
+  ReviewUpdateItem,
+  AuditReport,
+  SystemSettingsInfo,
+  AiTestResponse,
+} from '../types';
 
 const api = axios.create({ baseURL: '/api' });
 
@@ -90,4 +97,24 @@ export async function updateClient(id: number, config: ClientConfig): Promise<Cl
 
 export async function deleteClient(id: number): Promise<void> {
   await api.delete(`/clients/${id}`);
+}
+
+export async function getSystemSettings(): Promise<SystemSettingsInfo> {
+  const res = await api.get('/settings/system');
+  return res.data;
+}
+
+export async function saveAiKey(apiKey: string): Promise<SystemSettingsInfo> {
+  const res = await api.put('/settings/ai-key', { api_key: apiKey });
+  return res.data;
+}
+
+export async function clearAiKey(): Promise<SystemSettingsInfo> {
+  const res = await api.delete('/settings/ai-key');
+  return res.data;
+}
+
+export async function testAiConnection(): Promise<AiTestResponse> {
+  const res = await api.post('/settings/test-ai');
+  return res.data;
 }

@@ -107,3 +107,21 @@ export interface AuditReport {
   ai_auditor_summary?: string | null;
   human_decisions_reviewed: number;
 }
+
+export interface SystemSettingsInfo {
+  hostname: string;
+  port: number;
+  primary_lan_ip: string;
+  has_lan_ip: boolean;
+  share_url: string;
+  all_lan_urls: string[];
+  ai_configured: boolean;
+  ai_source: 'saved_settings' | 'environment' | 'none';
+  masked_api_key?: string | null;
+  gemini_model: string;
+}
+
+export interface AiTestResponse {
+  ok: boolean;
+  message: string;
+}
