@@ -105,6 +105,8 @@ export interface AuditReport {
   warning_count: number;
   issues: AuditIssue[];
   ai_auditor_summary?: string | null;
+  ai_audit_status?: 'PASSED' | 'FAILED' | 'SKIPPED';
+  ai_audit_error?: string | null;
   human_decisions_reviewed: number;
 }
 

@@ -1,6 +1,7 @@
 """Excel export service for writing matched payroll data back to the base template."""
 
 import re
+from openpyxl import load_workbook
 from openpyxl.styles import Border, Font, Side
 from openpyxl.workbook import Workbook
 
@@ -128,4 +129,19 @@ def write_updated_base(
             c.border = total_border
 
     workbook.save(output_path)
+
+    # 4. Deterministic post-write Excel checksum verification
+    if last_emp_row >= 3:
+        expected_rows = len(matched_base_indices)
+        verify_wb = load_workbook(output_path, read_only=True, data_only=True)
+        try:
+            v_ws = verify_wb.active
+            actual_emp_rows = max(0, v_ws.max_row - 3)  # minus Row 1, Row 2, and final Total row
+            if actual_emp_rows != expected_rows:
+                raise ValueError(
+                    f"Post-write verification failed: expected {expected_rows} active employee rows, found {actual_emp_rows}"
+                )
+        finally:
+            verify_wb.close()
+
     return output_path

@@ -39,10 +39,19 @@ async def init_db() -> None:
                 review_count INTEGER DEFAULT 0,
                 unmatched_count INTEGER DEFAULT 0,
                 result_data TEXT,
+                audit_fingerprint TEXT,
+                audit_data TEXT,
                 created_at TEXT DEFAULT CURRENT_TIMESTAMP,
                 updated_at TEXT DEFAULT CURRENT_TIMESTAMP
             )
         """)
+        # Migrate existing processing_sessions tables smoothly if needed
+        cursor = await db.execute("PRAGMA table_info(processing_sessions)")
+        existing_cols = {row[1] for row in await cursor.fetchall()}
+        if "audit_fingerprint" not in existing_cols:
+            await db.execute("ALTER TABLE processing_sessions ADD COLUMN audit_fingerprint TEXT")
+        if "audit_data" not in existing_cols:
+            await db.execute("ALTER TABLE processing_sessions ADD COLUMN audit_data TEXT")
         await db.execute("""
             CREATE TABLE IF NOT EXISTS app_settings (
                 key TEXT PRIMARY KEY,
@@ -253,6 +262,20 @@ async def update_session(
             "result_data": result_data if result_data is not None else current["result_data"],
         }
         return updated
+
+
+async def save_session_audit(session_id: str, fingerprint: str, audit_data_json: str) -> None:
+    """Persist the latest audit fingerprint and report JSON on a session."""
+    async with get_db() as db:
+        await db.execute(
+            """
+            UPDATE processing_sessions
+            SET audit_fingerprint = ?, audit_data = ?, updated_at = CURRENT_TIMESTAMP
+            WHERE id = ?
+            """,
+            (fingerprint, audit_data_json, session_id),
+        )
+        await db.commit()
 
 
 # ---------------------------------------------------------------------------

@@ -53,11 +53,16 @@ function extractFilenameFromHeader(headerValue?: string): string | null {
   return plainMatch?.[1]?.trim() || null;
 }
 
+export interface ExportOutcome {
+  auditStatus: string;
+  aiWarning: string | null;
+}
+
 export async function exportExcel(
   sessionId: string,
   force = false,
   fallbackBaseFileName?: string | null
-): Promise<void> {
+): Promise<ExportOutcome> {
   const res = await api.get(`/export/${sessionId}?force=${force}`, { responseType: 'blob' });
   const headerName = extractFilenameFromHeader(res.headers['content-disposition']);
   let downloadName = headerName;
@@ -78,6 +83,11 @@ export async function exportExcel(
   link.click();
   link.remove();
   window.URL.revokeObjectURL(url);
+
+  return {
+    auditStatus: String(res.headers['x-audit-status'] || 'DETERMINISTIC_ONLY'),
+    aiWarning: res.headers['x-ai-audit-warning'] ? String(res.headers['x-ai-audit-warning']) : null,
+  };
 }
 
 export async function getClients(): Promise<ClientConfig[]> {

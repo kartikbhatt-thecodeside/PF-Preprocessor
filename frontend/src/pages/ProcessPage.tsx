@@ -95,6 +95,11 @@ export default function ProcessPage() {
       setAuditReport(rep)
       if (rep.overall_status === 'CRITICAL_BLOCKED') {
         toast.error(`Audit Blocked: ${rep.critical_count} critical compliance issues found!`, { duration: 5000 })
+      } else if (rep.ai_audit_status === 'FAILED') {
+        toast(`AI check failed (${rep.ai_audit_error || 'connection issue'}). Deterministic compliance rules passed.`, {
+          icon: '⚠️',
+          duration: 6000,
+        })
       } else if (rep.overall_status === 'WARNING') {
         toast('Audit passed with statutory warnings to review.', { icon: '⚠️' })
       } else {
@@ -112,14 +117,21 @@ export default function ProcessPage() {
     if (!sessionId) return
     setExporting(true)
     try {
-      await exportExcel(sessionId, force, summary?.base_file_name)
-      toast.success('Updated base Excel downloaded successfully!')
+      const outcome = await exportExcel(sessionId, force, summary?.base_file_name)
+      if (outcome.aiWarning) {
+        toast.success('Excel downloaded (Deterministic rules passed).', { duration: 4000 })
+        toast(outcome.aiWarning, { icon: '⚠️', duration: 7000 })
+      } else if (outcome.auditStatus === 'AI_VERIFIED') {
+        toast.success('Updated Excel downloaded (Verified by AI + Compliance Audit)!')
+      } else {
+        toast.success('Updated base Excel downloaded successfully!')
+      }
       setShowAuditModal(false)
     } catch (err: any) {
       // Check if blocked by pre-flight audit
       if (err?.response?.status === 422) {
         toast.error('Export blocked by Compliance Audit Gate! Opening audit report...', { duration: 6000 })
-        handleRunAudit(false)
+        handleRunAudit(true)
       } else {
         const msg = err?.response?.data?.detail || 'Failed to export Excel.'
         toast.error(msg)

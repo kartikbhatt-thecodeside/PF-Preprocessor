@@ -173,6 +173,8 @@ class AuditReport(BaseModel):
     warning_count: int
     issues: list[AuditIssue]
     ai_auditor_summary: str | None = None
+    ai_audit_status: str = "SKIPPED"  # "PASSED" | "FAILED" | "SKIPPED"
+    ai_audit_error: str | None = None
     human_decisions_reviewed: int
 
 

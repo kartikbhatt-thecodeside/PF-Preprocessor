@@ -128,8 +128,19 @@ async def test_ai_connection() -> dict:
     try:
         def _probe_gemini() -> str:
             client = genai.Client(api_key=api_key)
-            model_info = client.models.get(model=Settings.GEMINI_MODEL)
-            return getattr(model_info, "name", Settings.GEMINI_MODEL)
+            last_exc: Exception | None = None
+            for model_id in (Settings.GEMINI_MODEL, *Settings.GEMINI_FALLBACK_MODELS):
+                try:
+                    model_info = client.models.get(model=model_id)
+                    return getattr(model_info, "name", model_id)
+                except Exception as exc:
+                    last_exc = exc
+                    if "404" in str(exc) or "NOT_FOUND" in str(exc):
+                        continue
+                    raise
+            if last_exc:
+                raise last_exc
+            return Settings.GEMINI_MODEL
 
         model_name = await asyncio.to_thread(_probe_gemini)
         return {"ok": True, "message": f"Connected successfully ({model_name})."}

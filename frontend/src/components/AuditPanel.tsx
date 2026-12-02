@@ -156,14 +156,42 @@ export default function AuditPanel({
 
           {/* AI Auditor Synthesis */}
           {report.ai_auditor_summary && (
-            <div className="p-4 rounded-xl bg-slate-50 border border-slate-200">
-              <div className="flex items-center gap-2 mb-1.5 text-xs font-bold text-slate-700 uppercase tracking-wider">
-                <Sparkles className="w-3.5 h-3.5 text-indigo-600" />
-                Auditor Executive Assessment
+            <div
+              className={`p-4 rounded-xl border ${
+                report.ai_audit_status === 'FAILED'
+                  ? 'bg-amber-50/70 border-amber-200'
+                  : 'bg-slate-50 border-slate-200'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2 mb-1.5 flex-wrap">
+                <div className="flex items-center gap-2 text-xs font-bold text-slate-700 uppercase tracking-wider">
+                  <Sparkles className="w-3.5 h-3.5 text-indigo-600" />
+                  Auditor Executive Assessment
+                </div>
+                <span
+                  className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                    report.ai_audit_status === 'PASSED'
+                      ? 'bg-emerald-100 text-emerald-800 border-emerald-200'
+                      : report.ai_audit_status === 'FAILED'
+                        ? 'bg-amber-200 text-amber-900 border-amber-300'
+                        : 'bg-slate-200 text-slate-700 border-slate-300'
+                  }`}
+                >
+                  {report.ai_audit_status === 'PASSED'
+                    ? 'AI Verified Full Roster'
+                    : report.ai_audit_status === 'FAILED'
+                      ? 'AI Check Failed (Deterministic Passed)'
+                      : 'Offline Rules Only'}
+                </span>
               </div>
               <p className="text-sm text-slate-700 leading-relaxed">
                 {report.ai_auditor_summary}
               </p>
+              {report.ai_audit_status === 'FAILED' && report.ai_audit_error && (
+                <p className="text-xs text-amber-800 mt-1.5 font-mono break-all">
+                  Issue: {report.ai_audit_error}
+                </p>
+              )}
             </div>
           )}
 

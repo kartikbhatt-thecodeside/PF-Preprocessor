@@ -42,6 +42,8 @@ async def audit_session(session_id: str, enable_ai: bool = True) -> AuditReport:
             pf_rate = client.get("pf_rate", Settings.DEFAULT_PF_RATE)
 
     report = await audit_service.validate_session(summary, pf_rate=pf_rate, enable_ai_agent=enable_ai)
+    fingerprint = audit_service.compute_audit_fingerprint(summary, pf_rate)
+    await database.save_session_audit(session_id, fingerprint, report.model_dump_json())
     return report
 
 
@@ -158,18 +160,66 @@ async def export_session(session_id: str, force: bool = False):
         if client:
             pf_rate = client.get("pf_rate", Settings.DEFAULT_PF_RATE)
 
-    # Pre-flight compliance check
+    # Pre-flight compliance check:
+    # - Always enforces deterministic rules (blocks export on CRITICAL errors).
+    # - When GEMINI_API_KEY is configured, automatically runs/reuses compulsory 1-pass AI audit.
+    # - If AI fails due to quota/network error, export is still allowed on passing deterministic rules,
+    #   and an explicit X-Ai-Audit-Warning header is returned so the UI alerts the user.
+    audit_status_header = "FORCED_BYPASS" if force else "DETERMINISTIC_ONLY"
+    ai_warning_header: str | None = None
+
     if not force:
-        deterministic_issues = await asyncio.to_thread(
-            audit_service.run_deterministic_audit, summary, pf_rate
-        )
-        critical_issues = [i for i in deterministic_issues if i.severity == AuditSeverity.CRITICAL]
-        if critical_issues:
-            err_details = "; ".join(f"{i.employee_name}: {i.description}" for i in critical_issues[:3])
-            raise HTTPException(
-                status_code=422,
-                detail=f"Export blocked by Audit Gate: {len(critical_issues)} critical compliance errors detected. ({err_details}). Resolve issues in review or pass force=true to bypass.",
+        has_ai_key = bool(os.environ.get("GEMINI_API_KEY", "").strip())
+        if has_ai_key:
+            fingerprint = audit_service.compute_audit_fingerprint(summary, pf_rate)
+            report: AuditReport | None = None
+            cached_fp = session.get("audit_fingerprint")
+            cached_raw = session.get("audit_data")
+            if cached_fp == fingerprint and cached_raw:
+                try:
+                    parsed_cached = json.loads(cached_raw) if isinstance(cached_raw, str) else cached_raw
+                    candidate = AuditReport(**parsed_cached)
+                    if candidate.ai_audit_status == "PASSED":
+                        report = candidate
+                except Exception:
+                    report = None
+
+            if report is None:
+                report = await audit_service.validate_session(
+                    summary, pf_rate=pf_rate, enable_ai_agent=True
+                )
+                await database.save_session_audit(session_id, fingerprint, report.model_dump_json())
+
+            critical_issues = [i for i in report.issues if i.severity == AuditSeverity.CRITICAL]
+            if critical_issues:
+                err_details = "; ".join(f"{i.employee_name}: {i.description}" for i in critical_issues[:3])
+                raise HTTPException(
+                    status_code=422,
+                    detail=f"Export blocked by Audit Gate: {len(critical_issues)} critical compliance errors detected. ({err_details}). Resolve issues in review or pass force=true to bypass.",
+                )
+
+            if report.ai_audit_status == "PASSED":
+                audit_status_header = "AI_VERIFIED"
+            elif report.ai_audit_status == "FAILED":
+                audit_status_header = "DETERMINISTIC_ONLY"
+                clean_err = (report.ai_audit_error or "Unknown API/network error").replace("\r", " ").replace("\n", " ")
+                # Keep ASCII-safe HTTP header text
+                clean_err = clean_err.encode("ascii", "ignore").decode("ascii")[:140]
+                ai_warning_header = (
+                    f"AI check failed ({clean_err}); exported using deterministic compliance rules."
+                )
+        else:
+            deterministic_issues = await asyncio.to_thread(
+                audit_service.run_deterministic_audit, summary, pf_rate
             )
+            critical_issues = [i for i in deterministic_issues if i.severity == AuditSeverity.CRITICAL]
+            if critical_issues:
+                err_details = "; ".join(f"{i.employee_name}: {i.description}" for i in critical_issues[:3])
+                raise HTTPException(
+                    status_code=422,
+                    detail=f"Export blocked by Audit Gate: {len(critical_issues)} critical compliance errors detected. ({err_details}). Resolve issues in review or pass force=true to bypass.",
+                )
+            audit_status_header = "DETERMINISTIC_ONLY"
 
     # Load a fresh copy of the base template for export
     base_path = os.path.join(Settings.UPLOAD_DIR, session_id, "base_template.xlsx")
@@ -205,8 +255,13 @@ async def export_session(session_id: str, force: bool = False):
         excel_writer.write_updated_base, workbook, confirmed_matches, output_path
     )
 
+    resp_headers = {"X-Audit-Status": audit_status_header}
+    if ai_warning_header:
+        resp_headers["X-Ai-Audit-Warning"] = ai_warning_header
+
     return FileResponse(
         path=output_path,
         filename=download_filename,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers=resp_headers,
     )

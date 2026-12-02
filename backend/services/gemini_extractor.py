@@ -145,15 +145,26 @@ async def ai_classify_sheet_columns(sample_markdown: str) -> dict | None:
     try:
         def _call_classify() -> str:
             client = genai.Client(api_key=api_key)
-            response = client.models.generate_content(
-                model=Settings.GEMINI_MODEL,
-                contents=[COLUMN_CLASSIFY_PROMPT + "\n\nSample Payroll Rows:\n\n" + sample_markdown],
-                config=types.GenerateContentConfig(
-                    response_mime_type="application/json",
-                    response_schema=COLUMN_CLASSIFY_SCHEMA,
-                ),
-            )
-            return response.text
+            last_exc: Exception | None = None
+            for model_id in dict.fromkeys((Settings.GEMINI_MODEL, *Settings.GEMINI_FALLBACK_MODELS)):
+                try:
+                    response = client.models.generate_content(
+                        model=model_id,
+                        contents=[COLUMN_CLASSIFY_PROMPT + "\n\nSample Payroll Rows:\n\n" + sample_markdown],
+                        config=types.GenerateContentConfig(
+                            response_mime_type="application/json",
+                            response_schema=COLUMN_CLASSIFY_SCHEMA,
+                        ),
+                    )
+                    return response.text
+                except Exception as exc:
+                    last_exc = exc
+                    if "404" in str(exc) or "NOT_FOUND" in str(exc):
+                        continue
+                    raise
+            if last_exc:
+                raise last_exc
+            raise RuntimeError("No Gemini model available")
 
         raw_text = await asyncio.to_thread(_call_classify)
         return json.loads(raw_text)
@@ -250,15 +261,26 @@ async def extract_employees(
         # Call Gemini in worker thread so concurrent LAN users are never blocked
         def _call_extract() -> str:
             client = genai.Client(api_key=api_key)
-            response = client.models.generate_content(
-                model=Settings.GEMINI_MODEL,
-                contents=contents,
-                config=types.GenerateContentConfig(
-                    response_mime_type="application/json",
-                    response_schema=RESPONSE_SCHEMA,
-                ),
-            )
-            return response.text
+            last_exc: Exception | None = None
+            for model_id in dict.fromkeys((Settings.GEMINI_MODEL, *Settings.GEMINI_FALLBACK_MODELS)):
+                try:
+                    response = client.models.generate_content(
+                        model=model_id,
+                        contents=contents,
+                        config=types.GenerateContentConfig(
+                            response_mime_type="application/json",
+                            response_schema=RESPONSE_SCHEMA,
+                        ),
+                    )
+                    return response.text
+                except Exception as exc:
+                    last_exc = exc
+                    if "404" in str(exc) or "NOT_FOUND" in str(exc):
+                        continue
+                    raise
+            if last_exc:
+                raise last_exc
+            raise RuntimeError("No Gemini model available")
 
         raw_text = await asyncio.to_thread(_call_extract)
 

@@ -11,6 +11,7 @@ Provides a 2-tier audit gate:
 """
 
 import asyncio
+import hashlib
 import json
 import logging
 import os
@@ -452,133 +453,181 @@ def run_deterministic_audit(summary: SessionSummary, pf_rate: float = 0.12) -> l
     return issues
 
 
+def compute_audit_fingerprint(summary: SessionSummary, pf_rate: float = 0.12) -> str:
+    """Compute a deterministic SHA-256 fingerprint of the final exportable dataset."""
+    payload = [
+        {
+            "pf_rate": pf_rate,
+            "has_key": bool(os.environ.get("GEMINI_API_KEY", "").strip()),
+        }
+    ]
+    for m in summary.matches:
+        if not m.confirmed or m.base_row_index is None or m.match_status == MatchStatus.UNMATCHED:
+            continue
+        payload.append(
+            {
+                "r": m.base_row_index,
+                "c": m.base_code,
+                "bn": m.base_name,
+                "cn": m.extracted.raw_name,
+                "st": m.match_status.value,
+                "pd": m.pay_days,
+                "pw": m.pf_wage,
+                "ew": m.esi_wage,
+                "gw": m.gross_wage,
+            }
+        )
+    raw = json.dumps(payload, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
+def _format_compact_row_line(idx: int, m: MatchResult, base_emp: Any) -> str:
+    """Format strictly the identity + 4 exported target columns in compact pipe-delimited text."""
+    code = (m.base_code or (base_emp.code if base_emp else "") or "").replace("|", " ")
+    b_name = (m.base_name or (base_emp.name if base_emp else "") or "").replace("|", " ")
+    c_name = (m.extracted.raw_name or "").replace("|", " ")
+    b_pf = (base_emp.pf_no if base_emp and base_emp.pf_no else "").replace("|", " ")
+    c_pf = (m.extracted.pf_no or "").replace("|", " ")
+    days = "" if m.pay_days is None else f"{m.pay_days:g}"
+    pw = "" if m.pf_wage is None else f"{m.pf_wage:g}"
+    ew = "" if m.esi_wage is None else f"{m.esi_wage:g}"
+    gw = "" if m.gross_wage is None else f"{m.gross_wage:g}"
+    return f"{idx}|{code}|{b_name}|{c_name}|{m.match_status.value}|{b_pf}|{c_pf}|{days}|{pw}|{ew}|{gw}"
+
+
 async def run_ai_audit_agent(
     summary: SessionSummary,
     deterministic_issues: list[AuditIssue],
     pf_rate: float = 0.12,
-) -> tuple[str | None, list[AuditIssue]]:
-    """Run an independent LLM forensic audit pass over confirmed records and human decisions."""
+) -> tuple[str | None, list[AuditIssue], str, str | None]:
+    """Run an independent full-roster LLM forensic audit over ALL confirmed exported rows.
+
+    Targets strictly the identity columns + 4 exported wage columns (`pay_days`,
+    `pf_wage`, `esi_wage`, `gross_wage`) in compact pipe-delimited batches to
+    save tokens/time while covering 100% of employees.
+
+    Returns:
+        (ai_summary, ai_issues, ai_status, ai_error)
+        where ai_status is 'PASSED' | 'FAILED' | 'SKIPPED'.
+    """
     api_key = os.environ.get("GEMINI_API_KEY", "").strip()
     if not api_key:
-        return None, []
+        return None, [], "SKIPPED", None
 
-    try:
-        # Build payload of confirmed rows and human decisions for the auditor
-        confirmed_records = []
-        base_map = {b.row_index: b for b in summary.base_employees}
+    base_map = {b.row_index: b for b in summary.base_employees}
+    compact_rows: list[str] = []
+    for idx, m in enumerate(summary.matches):
+        if not m.confirmed or m.base_row_index is None or m.match_status == MatchStatus.UNMATCHED:
+            continue
+        base_emp = base_map.get(m.base_row_index)
+        compact_rows.append(_format_compact_row_line(idx, m, base_emp))
 
-        for m in summary.matches:
-            if not m.confirmed or m.base_row_index is None:
-                continue
-            b = base_map.get(m.base_row_index)
-            confirmed_records.append({
-                "base_code": m.base_code or (b.code if b else ""),
-                "base_name": m.base_name or (b.name if b else ""),
-                "client_extracted_name": m.extracted.raw_name,
-                "match_status": m.match_status.value,
-                "match_score": m.match_score,
-                "pay_days": m.pay_days,
-                "pf_wage": m.pf_wage,
-                "pf_wage_source": m.pf_wage_source,
-                "esi_wage": m.esi_wage,
-                "gross_wage": m.gross_wage,
-                "basic_wages": m.extracted.basic_wages,
-                "client_pf_deduction": m.extracted.pf_deduction,
-                "client_pf_no": m.extracted.pf_no,
-                "classification_confidence": m.extracted.classification_confidence,
-                "classification_reasoning": m.extracted.classification_reasoning,
-            })
+    if not compact_rows:
+        return "No confirmed employee rows to inspect.", [], "PASSED", None
 
-        # Don't overload prompt if large; take key sample or summarize
-        sample_records = confirmed_records[:60]
-
-        audit_prompt = f"""You are an Independent Forensic Payroll & EPFO Compliance Auditor.
-Your task is to independently review this finalized payroll challan dataset before it is submitted to the Indian EPFO portal.
-
-Context:
-- Standard PF contribution rate: {pf_rate * 100:.1f}%
-- Pre-identified deterministic issues count: {len(deterministic_issues)}
-- Total confirmed records: {len(confirmed_records)}
-- Sample of finalized records:
-{json.dumps(sample_records, indent=2)}
-
-Please perform an independent forensic audit against updated 2026 EPFO ECR 2.0 & Code on Social Security guidelines:
-1. Examine if any client names were wrongly matched to base employees (e.g. father's name or completely different family names).
-2. Check if wage numbers look plausible relative to present days (e.g. 1 day worked with full ₹25,000 wage without proration, or accidental typos like ₹1,50,000).
-3. Verify ₹25,000 EPFO wage cap (max ₹3,000 employee share at 12%), 50% Code on Wages Basic/PF ratio relative to Gross, ₹21,000 ESIC threshold, and whole-integer NCP days.
-4. Check for any patterns of human reviewer oversight.
-
-Return a JSON object adhering to this schema:
-{{
-  "summary": "2-3 sentence executive assessment of overall compliance health and readiness for export",
-  "ai_detected_issues": [
-    {{
-      "employee_name": "Name",
-      "severity": "CRITICAL" | "WARNING",
-      "issue_type": "string",
-      "description": "Specific finding and why it risks statutory compliance",
-      "suggested_action": "Recommended remediation"
-    }}
-  ]
-}}
-"""
-
-        response_schema = {
-            "type": "OBJECT",
-            "properties": {
-                "summary": {"type": "STRING"},
-                "ai_detected_issues": {
-                    "type": "ARRAY",
-                    "items": {
-                        "type": "OBJECT",
-                        "properties": {
-                            "employee_name": {"type": "STRING"},
-                            "severity": {"type": "STRING", "enum": ["CRITICAL", "WARNING"]},
-                            "issue_type": {"type": "STRING"},
-                            "description": {"type": "STRING"},
-                            "suggested_action": {"type": "STRING"},
-                        },
-                        "required": ["employee_name", "severity", "description"],
+    response_schema = {
+        "type": "OBJECT",
+        "properties": {
+            "summary": {"type": "STRING"},
+            "ai_detected_issues": {
+                "type": "ARRAY",
+                "items": {
+                    "type": "OBJECT",
+                    "properties": {
+                        "employee_name": {"type": "STRING"},
+                        "severity": {"type": "STRING", "enum": ["CRITICAL", "WARNING"]},
+                        "issue_type": {"type": "STRING"},
+                        "description": {"type": "STRING"},
+                        "suggested_action": {"type": "STRING"},
                     },
+                    "required": ["employee_name", "severity", "description"],
                 },
             },
-            "required": ["summary", "ai_detected_issues"],
-        }
+        },
+        "required": ["summary", "ai_detected_issues"],
+    }
 
-        def _call_audit() -> str:
+    batch_size = 120
+    batches = [compact_rows[i : i + batch_size] for i in range(0, len(compact_rows), batch_size)]
+
+    async def _audit_batch(batch_idx: int, lines: list[str]) -> dict:
+        table_block = (
+            "row|code|base_name|client_name|match_status|base_pf|client_pf|pay_days|pf_wage|esi_wage|gross_wage\n"
+            + "\n".join(lines)
+        )
+        prompt = f"""You are an Independent Forensic Payroll & EPFO Compliance Auditor.
+Inspect batch {batch_idx + 1}/{len(batches)} of finalized records that will be written to Excel Columns E (pay_days), F (pf_wage), G (esi_wage), H (gross_wage).
+
+Context:
+- PF contribution rate: {pf_rate * 100:.1f}%, EPFO statutory wage cap: ₹25,000, ESIC Gross limit: ₹21,000
+- Total confirmed employees in run: {len(compact_rows)} (deterministic findings so far: {len(deterministic_issues)})
+
+Compact Exported Rows:
+{table_block}
+
+FORENSIC CHECKS (flag ONLY real anomalies, do not invent issues):
+1. WRONG-PERSON ATTRIBUTION (CRITICAL): Did client_name get matched to a DIFFERENT person in base_name (e.g., different first name, opposite gender, father/husband mismatch, or base_pf != client_pf)?
+2. IMPLAUSIBLE EXPORT VALUES (CRITICAL/WARNING): Wage values wildly inconsistent with pay_days (e.g. 1–3 days worked with full ₹25,000 wage, or extra zero typo like ₹2,50,000), or pf_wage > gross_wage.
+3. STATUTORY / REVIEW OVERSIGHT (WARNING): Gross > ₹21,000 with active esi_wage, or human review rows that look risky.
+"""
+
+        def _call_batch() -> str:
             client = genai.Client(api_key=api_key)
-            response = client.models.generate_content(
-                model=Settings.GEMINI_MODEL,
-                contents=[audit_prompt],
-                config=types.GenerateContentConfig(
-                    response_mime_type="application/json",
-                    response_schema=response_schema,
-                ),
-            )
-            return response.text
+            last_exc: Exception | None = None
+            for model_id in dict.fromkeys((Settings.GEMINI_MODEL, *Settings.GEMINI_FALLBACK_MODELS)):
+                try:
+                    resp = client.models.generate_content(
+                        model=model_id,
+                        contents=[prompt],
+                        config=types.GenerateContentConfig(
+                            response_mime_type="application/json",
+                            response_schema=response_schema,
+                        ),
+                    )
+                    return resp.text
+                except Exception as exc:
+                    last_exc = exc
+                    if "404" in str(exc) or "NOT_FOUND" in str(exc):
+                        continue
+                    raise
+            if last_exc:
+                raise last_exc
+            raise RuntimeError("No Gemini model available")
 
-        raw_text = await asyncio.to_thread(_call_audit)
-        data = json.loads(raw_text)
-        ai_summary = data.get("summary")
+        raw_text = await asyncio.to_thread(_call_batch)
+        return json.loads(raw_text)
+
+    try:
+        batch_results = await asyncio.gather(
+            *[_audit_batch(i, b) for i, b in enumerate(batches)]
+        )
+        summaries: list[str] = []
         additional_issues: list[AuditIssue] = []
 
-        for item in data.get("ai_detected_issues", []):
-            sev = AuditSeverity.CRITICAL if item.get("severity") == "CRITICAL" else AuditSeverity.WARNING
-            additional_issues.append(
-                AuditIssue(
-                    employee_name=item.get("employee_name"),
-                    severity=sev,
-                    issue_type=item.get("issue_type", "AI_FORENSIC_FINDING"),
-                    description=f"[AI Auditor] {item.get('description')}",
-                    suggested_action=item.get("suggested_action"),
+        for data in batch_results:
+            if data.get("summary"):
+                summaries.append(str(data["summary"]).strip())
+            for item in data.get("ai_detected_issues", []):
+                sev = AuditSeverity.CRITICAL if item.get("severity") == "CRITICAL" else AuditSeverity.WARNING
+                additional_issues.append(
+                    AuditIssue(
+                        employee_name=item.get("employee_name"),
+                        severity=sev,
+                        issue_type=item.get("issue_type", "AI_FORENSIC_FINDING"),
+                        description=f"[AI Auditor] {item.get('description')}",
+                        suggested_action=item.get("suggested_action"),
+                    )
                 )
-            )
 
-        return ai_summary, additional_issues
+        combined_summary = " ".join(summaries).strip() or f"AI audited all {len(compact_rows)} confirmed records cleanly."
+        return combined_summary, additional_issues, "PASSED", None
 
     except Exception as exc:
-        logger.info(f"AI audit agent skipped or unavailable: {exc}")
-        return None, []
+        err_msg = str(exc).strip()
+        if len(err_msg) > 180:
+            err_msg = err_msg[:177] + "..."
+        logger.warning(f"AI audit agent failed: {err_msg}")
+        return None, [], "FAILED", err_msg
 
 
 async def validate_session(
@@ -592,10 +641,12 @@ async def validate_session(
 
     ai_summary = None
     ai_issues: list[AuditIssue] = []
+    ai_status = "SKIPPED"
+    ai_error: str | None = None
 
-    # 2. Independent AI Auditor (if enabled)
+    # 2. Independent AI Auditor (if enabled and API key is configured)
     if enable_ai_agent:
-        ai_summary, ai_issues = await run_ai_audit_agent(
+        ai_summary, ai_issues, ai_status, ai_error = await run_ai_audit_agent(
             summary, deterministic_issues, pf_rate
         )
 
@@ -605,7 +656,11 @@ async def validate_session(
     warning_count = sum(1 for i in all_issues if i.severity == AuditSeverity.WARNING)
 
     # Calculate overall health score
-    confirmed_count = sum(1 for m in summary.matches if m.confirmed and m.base_row_index is not None)
+    confirmed_count = sum(
+        1
+        for m in summary.matches
+        if m.confirmed and m.base_row_index is not None and m.match_status != MatchStatus.UNMATCHED
+    )
     base_score = 100
     base_score -= critical_count * 25
     base_score -= warning_count * 5
@@ -619,7 +674,12 @@ async def validate_session(
         overall_status = "PASSED"
 
     if not ai_summary:
-        if overall_status == "PASSED":
+        if ai_status == "FAILED":
+            ai_summary = (
+                f"AI Forensic Check failed ({ai_error}). "
+                f"Deterministic compliance rules completed ({critical_count} critical, {warning_count} warnings)."
+            )
+        elif overall_status == "PASSED":
             ai_summary = "All statutory, mathematical, and identity audit checks passed. Final dataset is clean and ready for EPFO export."
         elif overall_status == "CRITICAL_BLOCKED":
             ai_summary = f"Audit detected {critical_count} critical compliance blockers that must be resolved prior to export."
@@ -635,5 +695,7 @@ async def validate_session(
         warning_count=warning_count,
         issues=all_issues,
         ai_auditor_summary=ai_summary,
+        ai_audit_status=ai_status,
+        ai_audit_error=ai_error,
         human_decisions_reviewed=confirmed_count,
     )

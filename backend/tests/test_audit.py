@@ -236,7 +236,72 @@ def test_latest_2026_epfo_guidelines():
     print("AUDIT TEST 3 PASSED: All 2026 EPFO ECR 2.0 & Code on Social Security rules verified!")
 
 
+def test_ai_audit_failure_resiliency_and_compact_format():
+    """Verify compact target-column format, fingerprinting, and loud AI failure fallback."""
+    import asyncio
+    import os
+    from unittest.mock import patch
+    from services.audit_service import _format_compact_row_line, compute_audit_fingerprint
+
+    base_emps = [
+        BaseEmployee(row_index=0, code="E01", name="AMIT SHARMA", pf_no="PF01"),
+    ]
+    matches = [
+        MatchResult(
+            base_row_index=0,
+            base_code="E01",
+            base_name="AMIT SHARMA",
+            extracted=ExtractedEmployee(raw_name="AMIT SHARMA", pf_no="PF01", present_days=30.0, gross_wages=20000.0),
+            match_status=MatchStatus.EXACT_PF,
+            match_score=100.0,
+            pay_days=30.0,
+            pf_wage=15000.0,
+            esi_wage=20000.0,
+            gross_wage=20000.0,
+            confirmed=True,
+        ),
+    ]
+    summary = SessionSummary(
+        session_id="test-resiliency",
+        base_employees=base_emps,
+        matches=matches,
+        unmatched_client=[],
+        matched=1,
+        needs_review=0,
+        unmatched=0,
+        total_gross=20000.0,
+        total_pf_wage=15000.0,
+    )
+
+    line = _format_compact_row_line(0, matches[0], base_emps[0])
+    assert line == "0|E01|AMIT SHARMA|AMIT SHARMA|EXACT_PF|PF01|PF01|30|15000|20000|20000"
+
+    fp1 = compute_audit_fingerprint(summary, 0.12)
+    fp2 = compute_audit_fingerprint(summary, 0.12)
+    assert fp1 == fp2
+
+    # When GEMINI_API_KEY is set and Gemini fails (e.g. 429 quota), validate_session
+    # must explicitly mark ai_audit_status == 'FAILED' with error message while keeping overall_status PASSED
+    prev_key = os.environ.get("GEMINI_API_KEY")
+    try:
+        os.environ["GEMINI_API_KEY"] = "AIzaSyDummyKeyForTest"
+        with patch("services.audit_service.genai.Client", side_effect=RuntimeError("429 RESOURCE_EXHAUSTED")):
+            rep = asyncio.run(validate_session(summary, pf_rate=0.12, enable_ai_agent=True))
+            assert rep.ai_audit_status == "FAILED"
+            assert "429 RESOURCE_EXHAUSTED" in (rep.ai_audit_error or "")
+            assert rep.overall_status == "PASSED"
+            assert "failed" in (rep.ai_auditor_summary or "").lower()
+    finally:
+        if prev_key is not None:
+            os.environ["GEMINI_API_KEY"] = prev_key
+        else:
+            os.environ.pop("GEMINI_API_KEY", None)
+
+    print("AUDIT TEST 4 PASSED: Compact AI format & loud AI failure resiliency verified!")
+
+
 if __name__ == "__main__":
     test_audit_catches_critical_anomalies()
     test_clean_session_audit_passes()
     test_latest_2026_epfo_guidelines()
+    test_ai_audit_failure_resiliency_and_compact_format()
