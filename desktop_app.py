@@ -17,4 +17,4 @@ if __name__ == "__main__":
     os.chdir(app_dir)
 
     threading.Thread(target=open_browser, daemon=True).start()
-    uvicorn.run("main:app", host="127.0.0.1", port=8000, log_level="warning")
+    uvicorn.run("backend.main:app", host="127.0.0.1", port=8000, log_level="warning")
