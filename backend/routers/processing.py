@@ -40,8 +40,8 @@ async def process_session(session_id: str) -> ProcessResponse:
         deterministic_extractor.try_deterministic_extraction, client_path, file_ext
     )
 
-    # Step 3: If deterministic returned no employees, fall back to full AI extraction;
-    # otherwise, if GEMINI_API_KEY is available, run lightweight AI column verification on sample rows
+    # Step 3: Only fall back to AI extraction if deterministic extraction found no employees
+    # (e.g. scanned/unstructured PDFs). Structured sheets stay 100% deterministic for sub-second speed.
     if extraction_result is None or not extraction_result.employees:
         client_content, is_pdf = await asyncio.to_thread(
             file_parser.parse_client_file, client_path, file_ext
@@ -49,26 +49,6 @@ async def process_session(session_id: str) -> ProcessResponse:
         ai_result = await gemini_extractor.extract_employees(client_content, is_pdf)
         if ai_result.employees or extraction_result is None:
             extraction_result = ai_result
-    elif os.environ.get("GEMINI_API_KEY") and extraction_result.employees:
-        sample_rows = [
-            {
-                "name": e.raw_name,
-                "gross": e.gross_wages,
-                "basic": e.basic_wages,
-                "pf_wage_detected": e.pf_wage,
-                "pf_deduction_detected": e.pf_deduction,
-                "esi_wage_detected": e.esi_wage,
-                "esic_deduction_detected": e.esic_deduction,
-            }
-            for e in extraction_result.employees[:8]
-        ]
-        ai_cls = await gemini_extractor.ai_classify_sheet_columns(json.dumps(sample_rows, indent=2))
-        if ai_cls:
-            ai_note = (
-                f" | AI Context Verifier ({ai_cls.get('confidence', 'HIGH')}): "
-                f"PF={ai_cls.get('pf_column_role')}, ESIC={ai_cls.get('esic_column_role')} — {ai_cls.get('reasoning')}"
-            )
-            extraction_result.extraction_notes = (extraction_result.extraction_notes or "") + ai_note
 
     # Step 4: Match employees (offloaded from event loop)
     summary = await asyncio.to_thread(
