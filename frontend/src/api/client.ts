@@ -32,12 +32,41 @@ export async function runAudit(sessionId: string, enableAi = true): Promise<Audi
   return res.data;
 }
 
-export async function exportExcel(sessionId: string, force = false): Promise<void> {
+function extractFilenameFromHeader(headerValue?: string): string | null {
+  if (!headerValue) return null;
+  const utf8Match = headerValue.match(/filename\*=UTF-8''([^;]+)/i);
+  if (utf8Match?.[1]) {
+    try {
+      return decodeURIComponent(utf8Match[1].trim());
+    } catch {
+      // fall through to standard match
+    }
+  }
+  const plainMatch = headerValue.match(/filename="?([^";]+)"?/i);
+  return plainMatch?.[1]?.trim() || null;
+}
+
+export async function exportExcel(
+  sessionId: string,
+  force = false,
+  fallbackBaseFileName?: string | null
+): Promise<void> {
   const res = await api.get(`/export/${sessionId}?force=${force}`, { responseType: 'blob' });
+  const headerName = extractFilenameFromHeader(res.headers['content-disposition']);
+  let downloadName = headerName;
+  if (!downloadName && fallbackBaseFileName) {
+    const clean = fallbackBaseFileName.replace(/^.*[\\/]/, '').trim();
+    const stem = clean.replace(/\.[^.]+$/, '');
+    downloadName = stem ? `${stem}.xlsx` : null;
+  }
+  if (!downloadName) {
+    downloadName = `updated_base_${sessionId.substring(0, 8)}.xlsx`;
+  }
+
   const url = window.URL.createObjectURL(new Blob([res.data]));
   const link = document.createElement('a');
   link.href = url;
-  link.setAttribute('download', `updated_base_${sessionId.substring(0, 8)}.xlsx`);
+  link.setAttribute('download', downloadName);
   document.body.appendChild(link);
   link.click();
   link.remove();

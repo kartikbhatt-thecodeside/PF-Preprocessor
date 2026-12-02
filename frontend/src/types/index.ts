@@ -56,6 +56,7 @@ export interface BaseEmployee {
 
 export interface SessionSummary {
   session_id: string;
+  base_file_name?: string | null;
   matched: number;
   needs_review: number;
   unmatched: number;

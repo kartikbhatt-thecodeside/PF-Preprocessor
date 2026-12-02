@@ -203,10 +203,17 @@ def test_full_deterministic_pipeline():
         assert out_ws.cell(row=3, column=11).value == "Accounts"
 
         # Verified: Anil Patel (EMP004 - unmatched base employee who left the company)
-        # MUST BE IGNORED / REMOVED from the final Excel!
-        codes_in_final = [out_ws.cell(row=r, column=1).value for r in range(3, out_ws.max_row + 1)]
+        # MUST BE IGNORED / REMOVED from the final Excel, followed by Total row!
+        codes_in_final = [out_ws.cell(row=r, column=1).value for r in range(3, out_ws.max_row)]
         assert "EMP004" not in codes_in_final, "Inactive employee EMP004 was not removed from final Excel!"
-        assert len(codes_in_final) == 3, f"Expected 3 active employee rows, found {len(codes_in_final)}"
+        assert len(codes_in_final) == 3, f"Expected 3 active employee rows before Total, found {len(codes_in_final)}"
+
+        # Verify summary Total row at bottom (PF Wage, ESI Wage, Gross Wage)
+        total_row = out_ws.max_row
+        assert out_ws.cell(row=total_row, column=2).value == "Total"
+        assert out_ws.cell(row=total_row, column=6).value == 42500  # 15000 + 12500 + 15000
+        assert out_ws.cell(row=total_row, column=7).value == 0
+        assert out_ws.cell(row=total_row, column=8).value == 63000  # 25000 + 18000 + 20000
 
         print("\nALL PIPELINE TESTS PASSED COMPLETELY AND DETERMINISTICALLY!")
 
@@ -418,9 +425,86 @@ def test_ambiguous_pf_esic_context_classification():
     print("CONTEXT-AWARE INDIAN SALARY / ESI / PF CLASSIFIER TESTS PASSED!")
 
 
+def test_pay_days_priority_x000d_sanitization_and_uma_vidh():
+    """Verify:
+    1) Pay Days beats Work Days when both columns exist in input file.
+    2) _x000D_ control codes in names are stripped cleanly.
+    3) Export Total row sums PF Wage, ESI Wage, and Gross Wage.
+    """
+    temp_dir = tempfile.mkdtemp()
+    try:
+        base_path = os.path.join(temp_dir, "base_x000d.xlsx")
+        client_path = os.path.join(temp_dir, "client_work_vs_pay_days.xlsx")
+        out_path = os.path.join(temp_dir, "out_total.xlsx")
+
+        wb_b = openpyxl.Workbook()
+        ws_b = wb_b.active
+        ws_b.cell(row=1, column=1, value="Attandence For Month")
+        for c, h in enumerate(["Code", "Name", "Category", "Work Days", "Pay Days", "PF Wage", "ESI Wage", "Gross Wage", "PF No"], start=1):
+            ws_b.cell(row=2, column=c, value=h)
+        ws_b.cell(row=3, column=1, value="565")
+        ws_b.cell(row=3, column=2, value="ZANZE BHAVNA HARSHAD_x000D_")
+        ws_b.cell(row=3, column=3, value="S")
+        ws_b.cell(row=3, column=4, value=30)
+        ws_b.cell(row=3, column=9, value="12750")
+        wb_b.save(base_path)
+
+        wb_c = openpyxl.Workbook()
+        ws_c = wb_c.active
+        for c, h in enumerate(["No.", "Name", "Work Days", "Pay Days", "Gross Wage", "PF Wage", "PF No"], start=1):
+            ws_c.cell(row=1, column=c, value=h)
+        ws_c.cell(row=2, column=1, value=1)
+        ws_c.cell(row=2, column=2, value="ZANZE BHAVNA HARSHAD")
+        ws_c.cell(row=2, column=3, value=30)  # Work Days = 30
+        ws_c.cell(row=2, column=4, value=27)  # Pay Days = 27 (must win!)
+        ws_c.cell(row=2, column=5, value=18000)
+        ws_c.cell(row=2, column=6, value=12000)
+        ws_c.cell(row=2, column=7, value=12750)
+        wb_c.save(client_path)
+
+        wb_parsed, base_emps = parse_base_template(base_path)
+        assert base_emps[0].name == "ZANZE BHAVNA HARSHAD", f"Expected clean name, got {base_emps[0].name!r}"
+
+        ext = try_deterministic_extraction(client_path, ".xlsx")
+        assert ext is not None
+        assert ext.employees[0].present_days == 27.0, f"Expected Pay Days=27, got {ext.employees[0].present_days}"
+
+        summary = match_employees(base_emps, ext.employees, pf_rate=0.12)
+        assert summary.matches[0].pay_days == 27.0
+
+        confirmed = [m for m in summary.matches if m.confirmed]
+        write_updated_base(wb_parsed, confirmed, out_path)
+        out_wb = openpyxl.load_workbook(out_path)
+        out_ws = out_wb.active
+        assert out_ws.cell(row=3, column=2).value == "ZANZE BHAVNA HARSHAD"
+        assert out_ws.cell(row=3, column=5).value == 27
+        assert out_ws.cell(row=4, column=2).value == "Total"
+        assert out_ws.cell(row=4, column=6).value == 12000
+        assert out_ws.cell(row=4, column=7).value == 0
+        assert out_ws.cell(row=4, column=8).value == 18000
+
+        # Check real UMA VIDH session files if present
+        uma_base = r"data/uploads/2fa31325-5515-4bec-8ade-364db4536d27/base_template.xlsx"
+        uma_client = r"data/uploads/2fa31325-5515-4bec-8ade-364db4536d27/P.F.Nov'26 INPUT FILE UMA VIDH.xlsx"
+        if os.path.exists(uma_base) and os.path.exists(uma_client):
+            _, uma_base_emps = parse_base_template(uma_base)
+            assert all("_x000D_" not in e.name for e in uma_base_emps)
+            uma_ext = try_deterministic_extraction(uma_client, ".xlsx")
+            assert uma_ext is not None
+            priti = next(e for e in uma_ext.employees if "PRITIBEN DEVENDRABHAI VAIDYA" in e.raw_name)
+            assert priti.present_days == 27.0, f"Expected 27 Pay Days for Pritiben, got {priti.present_days}"
+            beena = next(e for e in uma_ext.employees if "BEENA GAURAV DESHPANDE" in e.raw_name)
+            assert beena.present_days == 3.0, f"Expected 3 Pay Days for Beena, got {beena.present_days}"
+
+        print("PAY DAYS PRIORITY, _x000D_ SANITIZATION & TOTAL ROW TESTS PASSED!")
+    finally:
+        shutil.rmtree(temp_dir, ignore_errors=True)
+
+
 if __name__ == "__main__":
     test_full_deterministic_pipeline()
     test_edge_cases_csv_and_explicit_pf_wage()
     test_legacy_xls_and_pdf_real_session()
     test_indian_name_matching()
     test_ambiguous_pf_esic_context_classification()
+    test_pay_days_priority_x000d_sanitization_and_uma_vidh()

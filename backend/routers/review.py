@@ -185,15 +185,23 @@ async def export_session(session_id: str, force: bool = False):
         if m.confirmed and m.match_status != MatchStatus.UNMATCHED
     ]
 
-    # Write output file
+    # Write output file using original base file upload name (always .xlsx)
+    raw_base_name = os.path.basename(session.get("base_file_name") or "").strip()
+    if raw_base_name:
+        stem, _ = os.path.splitext(raw_base_name)
+        safe_stem = "".join(c for c in stem if c not in '<>:"/\\|?*').strip()
+        download_filename = f"{safe_stem}.xlsx" if safe_stem else f"updated_base_{session_id[:8]}.xlsx"
+    else:
+        download_filename = f"updated_base_{session_id[:8]}.xlsx"
+
     output_path = os.path.join(
-        Settings.OUTPUT_DIR, f"updated_base_{session_id[:8]}.xlsx"
+        Settings.OUTPUT_DIR, f"{session_id[:8]}_{download_filename}"
     )
     os.makedirs(Settings.OUTPUT_DIR, exist_ok=True)
     excel_writer.write_updated_base(workbook, confirmed_matches, output_path)
 
     return FileResponse(
         path=output_path,
-        filename=f"updated_base_{session_id[:8]}.xlsx",
+        filename=download_filename,
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     )

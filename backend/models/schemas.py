@@ -110,6 +110,7 @@ class SessionSummary(BaseModel):
     """Summary of a processing session's match results."""
 
     session_id: str
+    base_file_name: str | None = None
     matched: int
     needs_review: int
     unmatched: int

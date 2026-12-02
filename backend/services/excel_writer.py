@@ -1,9 +1,16 @@
 """Excel export service for writing matched payroll data back to the base template."""
 
+import re
+from openpyxl.styles import Border, Font, Side
 from openpyxl.workbook import Workbook
 
 from config import Settings
 from models.schemas import MatchResult, MatchStatus
+
+
+def _clean_numeric_total(val: float) -> int | float:
+    rounded = round(val, 2)
+    return int(rounded) if rounded.is_integer() else rounded
 
 
 def write_updated_base(
@@ -58,6 +65,13 @@ def write_updated_base(
 
         excel_row = match.base_row_index + 3
 
+        # Sanitize any Excel XML control codes like _x000D_ in the preserved Name column
+        orig_name_val = ws.cell(row=excel_row, column=2).value
+        if isinstance(orig_name_val, str) and "_x00" in orig_name_val:
+            cleaned_name = re.sub(r"_x00[0-9a-fA-F]{2}_", " ", orig_name_val)
+            cleaned_name = re.sub(r"\s+", " ", cleaned_name).strip()
+            ws.cell(row=excel_row, column=2, value=cleaned_name)
+
         if match.pay_days is not None:
             ws.cell(row=excel_row, column=5, value=match.pay_days)
 
@@ -76,6 +90,42 @@ def write_updated_base(
         base_idx = row - 3
         if base_idx not in matched_base_indices:
             ws.delete_rows(row, 1)
+
+    # 3. Append summary Total row below PF Wage (Col F), ESI Wage (Col G), Gross Wage (Col H)
+    last_emp_row = ws.max_row
+    if last_emp_row >= 3:
+        total_row = last_emp_row + 1
+        pf_sum = 0.0
+        esi_sum = 0.0
+        gross_sum = 0.0
+
+        for r in range(3, last_emp_row + 1):
+            v_pf = ws.cell(row=r, column=6).value
+            v_esi = ws.cell(row=r, column=7).value
+            v_gross = ws.cell(row=r, column=8).value
+            if isinstance(v_pf, (int, float)):
+                pf_sum += float(v_pf)
+            if isinstance(v_esi, (int, float)):
+                esi_sum += float(v_esi)
+            if isinstance(v_gross, (int, float)):
+                gross_sum += float(v_gross)
+
+        bold_font = Font(bold=True)
+        thin_side = Side(style="thin", color="000000")
+        total_border = Border(top=thin_side, bottom=thin_side)
+
+        label_cell = ws.cell(row=total_row, column=2, value="Total")
+        label_cell.font = bold_font
+        label_cell.border = total_border
+
+        for col_idx, total_val in (
+            (6, pf_sum),
+            (7, esi_sum),
+            (8, gross_sum),
+        ):
+            c = ws.cell(row=total_row, column=col_idx, value=_clean_numeric_total(total_val))
+            c.font = bold_font
+            c.border = total_border
 
     workbook.save(output_path)
     return output_path

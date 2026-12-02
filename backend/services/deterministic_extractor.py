@@ -123,11 +123,18 @@ PATTERNS = {
 }
 
 
+def _sanitize_excel_text(text: str) -> str:
+    """Remove Excel OpenXML escaped control codes (like _x000D_) and collapse whitespace."""
+    cleaned = re.sub(r"_x00[0-9a-fA-F]{2}_", " ", text)
+    cleaned = re.sub(r"[\r\n\t]+", " ", cleaned)
+    return re.sub(r"\s+", " ", cleaned).strip()
+
+
 def clean_string(val: Any) -> str | None:
     """Normalize and clean string cell values."""
     if val is None or pd.isna(val):
         return None
-    s = str(val).strip()
+    s = _sanitize_excel_text(str(val))
     if not s or s.lower() in ("-", "--", "n/a", "na", "nil", "null", "none"):
         return None
     if re.match(r"^\d+\.0$", s):
@@ -189,6 +196,51 @@ def is_summary_or_total(row_values: list[Any]) -> bool:
     return False
 
 
+def _field_priority(col_text: str, field: str) -> int:
+    """Rank header specificity when multiple columns match the same canonical field.
+
+    Crucially ensures 'Pay Days' / 'Present Days' always beats 'Work Days' / 'Working Days'.
+    """
+    cleaned = re.sub(r"[\r\n\t_]+", " ", str(col_text).strip().lower())
+    cleaned = re.sub(r"\s+", " ", cleaned)
+
+    if field == "present_days":
+        if re.search(r"\b(?:pay|paid|payable|present|prsnt|att|attendance|worked)\b", cleaned) or re.search(
+            r"\bp[\s._]*days?\b", cleaned
+        ):
+            return 3
+        if re.search(r"\b(?:work|working)\s*days?\b", cleaned):
+            return 1
+        return 2
+
+    if field == "raw_name":
+        if re.search(r"\b(?:employee|emp|worker|staff|person|member)\b", cleaned):
+            return 2
+        return 1
+
+    return 1
+
+
+def _assign_field_with_priority(
+    mapping: dict[int, str],
+    priorities: dict[str, tuple[int, int]],
+    col_idx: int,
+    field: str,
+    col_text: str,
+) -> None:
+    """Assign a field to col_idx if unassigned or if this header has strictly higher priority."""
+    prio = _field_priority(col_text, field)
+    if field not in priorities:
+        mapping[col_idx] = field
+        priorities[field] = (col_idx, prio)
+    else:
+        prev_col, prev_prio = priorities[field]
+        if prio > prev_prio:
+            mapping.pop(prev_col, None)
+            mapping[col_idx] = field
+            priorities[field] = (col_idx, prio)
+
+
 def find_header_row_and_mapping(df: pd.DataFrame) -> Tuple[int | None, dict[int, str]]:
     """Scan the top rows to find the header row and map column indices to fields."""
     max_scan = min(15, len(df))
@@ -197,14 +249,15 @@ def find_header_row_and_mapping(df: pd.DataFrame) -> Tuple[int | None, dict[int,
     best_score = 0
 
     for r in range(max_scan):
-        row_cells = [str(x).strip() if pd.notna(x) else "" for x in df.iloc[r]]
+        row_cells = [_sanitize_excel_text(str(x)) if pd.notna(x) else "" for x in df.iloc[r]]
 
         mapping: dict[int, str] = {}
+        priorities: dict[str, tuple[int, int]] = {}
         for col_idx, cell in enumerate(row_cells):
             if cell:
                 field = match_column_name(cell)
-                if field and field not in mapping.values():
-                    mapping[col_idx] = field
+                if field:
+                    _assign_field_with_priority(mapping, priorities, col_idx, field, cell)
 
         score = len(mapping)
         if "raw_name" in mapping.values():
@@ -217,16 +270,19 @@ def find_header_row_and_mapping(df: pd.DataFrame) -> Tuple[int | None, dict[int,
 
         # Check multi-row header (combining row r and row r+1)
         if r + 1 < max_scan:
-            next_row_cells = [str(x).strip() if pd.notna(x) else "" for x in df.iloc[r + 1]]
+            next_row_cells = [_sanitize_excel_text(str(x)) if pd.notna(x) else "" for x in df.iloc[r + 1]]
             combined_mapping: dict[int, str] = {}
+            combined_priorities: dict[str, tuple[int, int]] = {}
             for col_idx in range(len(row_cells)):
                 c1 = row_cells[col_idx]
                 c2 = next_row_cells[col_idx] if col_idx < len(next_row_cells) else ""
                 combined_text = f"{c1} {c2}".strip()
                 if combined_text:
                     field = match_column_name(combined_text)
-                    if field and field not in combined_mapping.values():
-                        combined_mapping[col_idx] = field
+                    if field:
+                        _assign_field_with_priority(
+                            combined_mapping, combined_priorities, col_idx, field, combined_text
+                        )
 
             combined_score = len(combined_mapping)
             if "raw_name" in combined_mapping.values():

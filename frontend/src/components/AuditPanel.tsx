@@ -3,6 +3,7 @@ import {
   ShieldAlert,
   ShieldCheck,
   AlertTriangle,
+  Info,
   X,
   RefreshCw,
   Download,
@@ -187,19 +188,24 @@ export default function AuditPanel({
               <div className="space-y-3">
                 {report.issues.map((issue, idx) => {
                   const isCrit = issue.severity === AuditSeverity.CRITICAL
+                  const isInfo = issue.severity === AuditSeverity.INFO
                   return (
                     <div
                       key={idx}
                       className={`p-4 rounded-xl border text-sm transition-all ${
                         isCrit
                           ? 'bg-rose-50/60 border-rose-200'
-                          : 'bg-amber-50/60 border-amber-200'
+                          : isInfo
+                            ? 'bg-sky-50/60 border-sky-200'
+                            : 'bg-amber-50/60 border-amber-200'
                       }`}
                     >
                       <div className="flex items-start justify-between gap-3">
                         <div className="flex items-start gap-2.5">
                           {isCrit ? (
                             <AlertOctagon className="w-4 h-4 text-rose-600 mt-0.5 shrink-0" />
+                          ) : isInfo ? (
+                            <Info className="w-4 h-4 text-sky-600 mt-0.5 shrink-0" />
                           ) : (
                             <AlertTriangle className="w-4 h-4 text-amber-600 mt-0.5 shrink-0" />
                           )}
@@ -207,7 +213,11 @@ export default function AuditPanel({
                             <div className="flex items-center gap-2 flex-wrap">
                               <span
                                 className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-full ${
-                                  isCrit ? 'bg-rose-200 text-rose-800' : 'bg-amber-200 text-amber-800'
+                                  isCrit
+                                    ? 'bg-rose-200 text-rose-800'
+                                    : isInfo
+                                      ? 'bg-sky-200 text-sky-800'
+                                      : 'bg-amber-200 text-amber-800'
                                 }`}
                               >
                                 {issue.severity}

@@ -141,9 +141,102 @@ def test_clean_session_audit_passes():
     critical = [i for i in issues if i.severity == AuditSeverity.CRITICAL]
     assert len(critical) == 0
 
-    print("AUDIT TEST 2 PASSED: Clean dataset validated with zero critical issues!")
+    # Verify updated ₹25,000 PF ceiling: ₹22,000 PF Wage produces 0 ceiling warnings, ₹28,000 flags warning
+    matches[0].pf_wage = 22000.0
+    matches[0].gross_wage = 35000.0
+    matches[0].extracted.pf_deduction = 2640.0
+    issues_22k = run_deterministic_audit(summary, pf_rate=0.12)
+    assert not any(i.issue_type == "STATUTORY_CEILING" for i in issues_22k), "₹22,000 should be under ₹25,000 cap"
+
+    matches[0].pf_wage = 28000.0
+    matches[0].extracted.pf_deduction = 3000.0
+    issues_28k = run_deterministic_audit(summary, pf_rate=0.12)
+    assert any(i.issue_type == "STATUTORY_CEILING" and "25,000" in i.description for i in issues_28k)
+
+    print("AUDIT TEST 2 PASSED: Clean dataset & ₹25,000 PF ceiling validated!")
+
+
+def test_latest_2026_epfo_guidelines():
+    """Verify updated EPFO ECR 2.0 & Code on Social Security rules."""
+    base_emps = [
+        BaseEmployee(row_index=0, code="E01", name="AMIT SHARMA", pf_no="PF01", esi_no="3100112233"),
+        BaseEmployee(row_index=1, code="E02", name="NEHA VERMA", pf_no="PF02", esi_no=None),
+    ]
+    matches = [
+        # Row with low Basic ratio (<50% of Gross), missing ESI despite esi_no & Gross <= 21k,
+        # fractional paise, fractional Pay Days (NCP notice), and bad UAN
+        MatchResult(
+            base_row_index=0,
+            base_code="E01",
+            base_name="AMIT SHARMA",
+            extracted=ExtractedEmployee(
+                raw_name="AMIT SHARMA",
+                pf_no="PF01",
+                uan_no="12345",  # Invalid UAN (not 12 digits)
+                present_days=27.5,  # Fractional -> INFO EPFO_NCP_DAYS
+                gross_wages=20000.0,
+                pf_deduction=960.0,
+            ),
+            match_status=MatchStatus.EXACT_PF,
+            match_score=100.0,
+            pay_days=27.5,
+            pf_wage=8000.5,  # Fractional paise & 40% < 50% Wage Code rule
+            esi_wage=None,   # Missing ESIC despite registered esi_no & Gross <= 21,000
+            gross_wage=20000.0,
+            confirmed=True,
+        ),
+        # Duplicate attribution to row_index=1
+        MatchResult(
+            base_row_index=1,
+            base_code="E02",
+            base_name="NEHA VERMA",
+            extracted=ExtractedEmployee(raw_name="NEHA VERMA", pf_no="PF02", present_days=0.0, gross_wages=5000.0),
+            match_status=MatchStatus.EXACT_PF,
+            match_score=100.0,
+            pay_days=0.0,
+            pf_wage=5000.0,
+            gross_wage=5000.0,
+            confirmed=True,
+        ),
+        MatchResult(
+            base_row_index=1,
+            base_code="E02",
+            base_name="NEHA VERMA",
+            extracted=ExtractedEmployee(raw_name="NEHA V", pf_no="PF02", present_days=30.0, gross_wages=15000.0),
+            match_status=MatchStatus.FUZZY_HIGH,
+            match_score=92.0,
+            pay_days=30.0,
+            pf_wage=12000.0,
+            gross_wage=15000.0,
+            confirmed=True,
+        ),
+    ]
+    summary = SessionSummary(
+        session_id="test-epfo-2026",
+        base_employees=base_emps,
+        matches=matches,
+        unmatched_client=[],
+        matched=3,
+        needs_review=0,
+        unmatched=0,
+        total_gross=40000.0,
+        total_pf_wage=25000.5,
+    )
+
+    issues = run_deterministic_audit(summary, pf_rate=0.12)
+    types = {i.issue_type for i in issues}
+    assert "DUPLICATE_ATTRIBUTION" in types
+    assert "EPFO_NCP_DAYS" in types
+    assert "WAGE_CODE_50_PERCENT" in types
+    assert "ECR_ROUNDING" in types
+    assert "ESIC_ELIGIBILITY" in types
+    assert "UAN_FORMAT" in types
+    assert "WAGE_WITH_ZERO_DAYS" in types
+
+    print("AUDIT TEST 3 PASSED: All 2026 EPFO ECR 2.0 & Code on Social Security rules verified!")
 
 
 if __name__ == "__main__":
     test_audit_catches_critical_anomalies()
     test_clean_session_audit_passes()
+    test_latest_2026_epfo_guidelines()

@@ -2,6 +2,7 @@
 
 import base64
 from pathlib import Path
+import re
 
 import pandas as pd
 import xlrd
@@ -53,26 +54,29 @@ def parse_base_template(file_path: str) -> tuple[Workbook, list[BaseEmployee]]:
 
     for r in range(3, ws.max_row + 1):
         code_raw = ws.cell(row=r, column=1).value
-        code = str(code_raw or "").strip()
+        code = re.sub(r"_x00[0-9a-fA-F]{2}_", " ", str(code_raw or "")).strip()
         if code.endswith(".0"):
             code = code[:-2]
 
         name_raw = ws.cell(row=r, column=2).value
-        name = str(name_raw or "").strip()
+        name_clean = re.sub(r"_x00[0-9a-fA-F]{2}_", " ", str(name_raw or ""))
+        name_clean = re.sub(r"[\r\n\t]+", " ", name_clean)
+        name = re.sub(r"\s+", " ", name_clean).strip()
 
         # Skip rows where both Code and Name are empty
         if not code and not name:
             continue
 
-        category = str(ws.cell(row=r, column=3).value or "").strip() or None
+        cat_clean = re.sub(r"_x00[0-9a-fA-F]{2}_", " ", str(ws.cell(row=r, column=3).value or ""))
+        category = re.sub(r"\s+", " ", cat_clean).strip() or None
 
         pf_raw = ws.cell(row=r, column=9).value
-        pf_no = str(pf_raw or "").strip() or None
+        pf_no = re.sub(r"_x00[0-9a-fA-F]{2}_", " ", str(pf_raw or "")).strip() or None
         if pf_no and pf_no.endswith(".0"):
             pf_no = pf_no[:-2]
 
         esi_raw = ws.cell(row=r, column=10).value
-        esi_no = str(esi_raw or "").strip() or None
+        esi_no = re.sub(r"_x00[0-9a-fA-F]{2}_", " ", str(esi_raw or "")).strip() or None
         if esi_no and esi_no.endswith(".0"):
             esi_no = esi_no[:-2]
 

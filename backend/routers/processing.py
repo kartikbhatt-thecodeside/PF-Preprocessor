@@ -77,6 +77,7 @@ async def process_session(session_id: str) -> ProcessResponse:
         session_id,
         extraction_result.extraction_notes,
     )
+    summary.base_file_name = session.get("base_file_name")
 
     # Store workbook in memory for later export
     _workbook_store[session_id] = workbook
@@ -117,4 +118,6 @@ async def get_session(session_id: str) -> SessionSummary:
     else:
         summary_dict = result_data
     summary = SessionSummary(**summary_dict)
+    if not summary.base_file_name:
+        summary.base_file_name = session.get("base_file_name")
     return summary

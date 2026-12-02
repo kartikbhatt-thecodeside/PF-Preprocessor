@@ -31,13 +31,21 @@ from services.indian_name_matcher import match_indian_names
 
 logger = logging.getLogger(__name__)
 
+# Latest Indian Statutory Thresholds (EPFO 2025/2026 Revisions & Code on Social Security)
+EPFO_WAGE_CEILING = 25000.0
+LEGACY_EPFO_CEILING = 15000.0
+ESIC_WAGE_CEILING = 21000.0
+ESIC_PWD_CEILING = 25000.0
+MIN_WAGE_CODE_RATIO = 0.495  # Code on Wages 50% Rule (with 0.5% rounding tolerance)
+
 
 def run_deterministic_audit(summary: SessionSummary, pf_rate: float = 0.12) -> list[AuditIssue]:
     """Execute deterministic statutory, mathematical, and identity checks on final data."""
     issues: list[AuditIssue] = []
 
-    # Map base employees for quick lookup
+    # Map base employees for quick lookup & track duplicate attributions
     base_map = {b.row_index: b for b in summary.base_employees}
+    seen_base_rows: dict[int, str] = {}
 
     for match in summary.matches:
         # Only audit rows that will actually be exported (confirmed and matched to base)
@@ -49,7 +57,28 @@ def run_deterministic_audit(summary: SessionSummary, pf_rate: float = 0.12) -> l
         name = match.base_name or (base_emp.name if base_emp else "UNKNOWN")
         extracted_name = match.extracted.raw_name
 
-        # --- 1. Pay Days Bounds Check ---
+        # --- 0. Duplicate Base Employee Attribution Check ---
+        if match.base_row_index in seen_base_rows:
+            prev_ext = seen_base_rows[match.base_row_index]
+            issues.append(
+                AuditIssue(
+                    employee_code=code,
+                    employee_name=name,
+                    base_row_index=match.base_row_index,
+                    field="name",
+                    severity=AuditSeverity.CRITICAL,
+                    issue_type="DUPLICATE_ATTRIBUTION",
+                    description=(
+                        f"Two different client rows ('{prev_ext}' and '{extracted_name}') are mapped to the same "
+                        f"base employee '{name}'. Exporting will overwrite data and corrupt PF filing."
+                    ),
+                    suggested_action="Reject the incorrect duplicate match before exporting.",
+                )
+            )
+        else:
+            seen_base_rows[match.base_row_index] = extracted_name
+
+        # --- 1. Pay Days Bounds & EPFO ECR Whole-Integer NCP Rule ---
         if match.pay_days is not None:
             if match.pay_days < 0:
                 issues.append(
@@ -75,6 +104,22 @@ def run_deterministic_audit(summary: SessionSummary, pf_rate: float = 0.12) -> l
                         issue_type="MATH_INVARIANT",
                         description=f"Pay days ({match.pay_days}) exceeds maximum possible days in any month (31).",
                         suggested_action="Verify attendance sheet. Typical typo for 30 or 31.",
+                    )
+                )
+            elif not float(match.pay_days).is_integer():
+                issues.append(
+                    AuditIssue(
+                        employee_code=code,
+                        employee_name=name,
+                        base_row_index=match.base_row_index,
+                        field="pay_days",
+                        severity=AuditSeverity.INFO,
+                        issue_type="EPFO_NCP_DAYS",
+                        description=(
+                            f"Fractional Pay Days ({match.pay_days}) detected. Under EPFO ECR 2.0 rules, "
+                            "NCP (Non-Contributory Period) days must be reported as whole integers on portal upload."
+                        ),
+                        suggested_action="Confirm payroll software rounds NCP days to an integer when generating ECR .txt.",
                     )
                 )
 
@@ -116,8 +161,8 @@ def run_deterministic_audit(summary: SessionSummary, pf_rate: float = 0.12) -> l
                     )
                 )
 
-        # --- 4. Statutory EPFO Wage Ceiling Check (₹15,000) ---
-        if match.pf_wage is not None and match.pf_wage > 15000:
+        # --- 4. Statutory EPFO Wage Ceiling Check (₹25,000 per updated rules) ---
+        if match.pf_wage is not None and match.pf_wage > EPFO_WAGE_CEILING:
             issues.append(
                 AuditIssue(
                     employee_code=code,
@@ -127,16 +172,64 @@ def run_deterministic_audit(summary: SessionSummary, pf_rate: float = 0.12) -> l
                     severity=AuditSeverity.WARNING,
                     issue_type="STATUTORY_CEILING",
                     description=(
-                        f"PF Wage is ₹{match.pf_wage:,.2f}, which exceeds standard statutory cap of ₹15,000. "
-                        "Confirm if client contributes on higher/actual wages or requires capping at ₹15,000."
+                        f"PF Wage is ₹{match.pf_wage:,.2f}, which exceeds updated statutory cap of ₹25,000. "
+                        "Confirm if client contributes on higher/actual wages or requires capping at ₹25,000."
                     ),
                     suggested_action="Verify if EPFO higher wage contribution agreement applies.",
                 )
             )
 
-        # --- 5. Statutory ESIC Ceiling Check (Gross > ₹21,000 or ESI Wage > ₹21,000) ---
+        # --- 4b. Code on Wages / Social Security 50% Rule Check ---
+        if (
+            match.pf_wage is not None
+            and match.pf_wage > 0
+            and match.gross_wage is not None
+            and match.gross_wage > 0
+            and match.pf_wage < (match.gross_wage * MIN_WAGE_CODE_RATIO)
+            and match.pf_wage not in (LEGACY_EPFO_CEILING, EPFO_WAGE_CEILING)
+        ):
+            pct = (match.pf_wage / match.gross_wage) * 100
+            issues.append(
+                AuditIssue(
+                    employee_code=code,
+                    employee_name=name,
+                    base_row_index=match.base_row_index,
+                    field="pf_wage",
+                    severity=AuditSeverity.WARNING,
+                    issue_type="WAGE_CODE_50_PERCENT",
+                    description=(
+                        f"PF Wage (₹{match.pf_wage:,.2f}) is only {pct:.1f}% of Gross Wage (₹{match.gross_wage:,.2f}). "
+                        "Under the Code on Wages 50% Rule, exempted allowances exceeding 50% of Gross must be added back to PF Wages unless capped."
+                    ),
+                    suggested_action="Verify Basic+DA structure against 50% Code on Wages floor or statutory ceiling.",
+                )
+            )
+
+        # --- 4c. EPFO ECR Rupee Rounding Check ---
+        for w_field, w_val, w_label in (
+            ("pf_wage", match.pf_wage, "PF Wage"),
+            ("esi_wage", match.esi_wage, "ESI Wage"),
+            ("gross_wage", match.gross_wage, "Gross Wage"),
+        ):
+            if w_val is not None and not float(w_val).is_integer():
+                issues.append(
+                    AuditIssue(
+                        employee_code=code,
+                        employee_name=name,
+                        base_row_index=match.base_row_index,
+                        field=w_field,
+                        severity=AuditSeverity.WARNING,
+                        issue_type="ECR_ROUNDING",
+                        description=(
+                            f"{w_label} (₹{w_val:,.2f}) contains fractional paise. EPFO ECR requires nearest-rupee whole numbers."
+                        ),
+                        suggested_action=f"Round {w_label} to nearest integer ({round(w_val)}) before ECR upload.",
+                    )
+                )
+
+        # --- 5. Statutory ESIC Ceiling & Coverage Check (₹21,000 standard / ₹25,000 PwD) ---
         if match.esi_wage is not None and match.esi_wage > 0:
-            if match.gross_wage is not None and match.gross_wage > 21000:
+            if match.gross_wage is not None and match.gross_wage > ESIC_WAGE_CEILING:
                 issues.append(
                     AuditIssue(
                         employee_code=code,
@@ -147,12 +240,12 @@ def run_deterministic_audit(summary: SessionSummary, pf_rate: float = 0.12) -> l
                         issue_type="STATUTORY_CEILING",
                         description=(
                             f"ESIC should be NA: Gross Wage (₹{match.gross_wage:,.2f}) exceeds the ₹21,000/month "
-                            f"ESIC eligibility ceiling, yet ESI Wage is ₹{match.esi_wage:,.2f}."
+                            f"ESIC eligibility ceiling (unless PwD ₹25,000 cap or mid-period protection applies), yet ESI Wage is ₹{match.esi_wage:,.2f}."
                         ),
-                        suggested_action="Confirm if employee is under mid-period ESIC contribution period protection, otherwise clear ESI Wage to blank/NA.",
+                        suggested_action="Confirm if employee is under mid-period ESIC contribution period protection/PwD category, otherwise clear ESI Wage to NA.",
                     )
                 )
-            elif match.esi_wage > 21000:
+            elif match.esi_wage > ESIC_WAGE_CEILING:
                 issues.append(
                     AuditIssue(
                         employee_code=code,
@@ -168,6 +261,28 @@ def run_deterministic_audit(summary: SessionSummary, pf_rate: float = 0.12) -> l
                         suggested_action="Confirm if employee is eligible or exempt from ESI.",
                     )
                 )
+        elif (
+            base_emp
+            and base_emp.esi_no
+            and match.gross_wage is not None
+            and 0 < match.gross_wage <= ESIC_WAGE_CEILING
+            and (match.pay_days or 0) > 0
+        ):
+            issues.append(
+                AuditIssue(
+                    employee_code=code,
+                    employee_name=name,
+                    base_row_index=match.base_row_index,
+                    field="esi_wage",
+                    severity=AuditSeverity.WARNING,
+                    issue_type="ESIC_ELIGIBILITY",
+                    description=(
+                        f"Employee has registered ESI No ({base_emp.esi_no}) and Gross Wage (₹{match.gross_wage:,.2f}) ≤ ₹21,000, "
+                        "yet ESI Wage is missing/0."
+                    ),
+                    suggested_action="Verify if employee should have ESIC wages reported this month.",
+                )
+            )
 
         # --- 5b. ESIC Deduction vs ESI Wage Discrepancy (0.75%) ---
         if match.extracted.esic_deduction is not None and match.esi_wage is not None:
@@ -192,8 +307,16 @@ def run_deterministic_audit(summary: SessionSummary, pf_rate: float = 0.12) -> l
         # --- 6. PF Deduction vs PF Wage Discrepancy ---
         if match.extracted.pf_deduction is not None and match.pf_wage is not None:
             expected_wage = round(match.extracted.pf_deduction / pf_rate)
-            # If wage differs significantly from deduction / pf_rate
-            if abs(match.pf_wage - expected_wage) > 5.0 and match.pf_wage != 15000:
+            # Allow capped contributions at ₹15,000 or ₹25,000 when actual PF wage exceeds cap
+            is_capped_contribution = (
+                match.pf_wage > expected_wage
+                and any(abs(expected_wage - cap) <= 5.0 for cap in (15000, 25000))
+            )
+            if (
+                abs(match.pf_wage - expected_wage) > 5.0
+                and match.pf_wage not in (15000, 25000)
+                and not is_capped_contribution
+            ):
                 issues.append(
                     AuditIssue(
                         employee_code=code,
@@ -231,6 +354,25 @@ def run_deterministic_audit(summary: SessionSummary, pf_rate: float = 0.12) -> l
                     )
                 )
 
+        # --- 7b. UAN 12-Digit Format Validation (EPFO ECR 2.0 Requirement) ---
+        if match.extracted.uan_no:
+            clean_uan = re.sub(r"\s+", "", str(match.extracted.uan_no))
+            if not re.match(r"^\d{12}$", clean_uan):
+                issues.append(
+                    AuditIssue(
+                        employee_code=code,
+                        employee_name=name,
+                        base_row_index=match.base_row_index,
+                        field="uan_no",
+                        severity=AuditSeverity.WARNING,
+                        issue_type="UAN_FORMAT",
+                        description=(
+                            f"Invalid 12-digit UAN ('{match.extracted.uan_no}'). EPFO ECR 2.0 rejects non-12-digit or truncated UANs."
+                        ),
+                        suggested_action="Verify full 12-digit UAN on EPFO employer portal before upload.",
+                    )
+                )
+
         # --- 8. Dangerous Low-Confidence Name Match ---
         name_sim, name_reason = match_indian_names(extracted_name, name)
         if name_sim < 70.0:
@@ -265,6 +407,43 @@ def run_deterministic_audit(summary: SessionSummary, pf_rate: float = 0.12) -> l
                         "May cause EPFO portal upload validation rejection."
                     ),
                     suggested_action="Provide PF wage or enter 0 if exempt this month.",
+                )
+            )
+
+        # --- 9b. Zero-Day / Zero-Wage Consistency Checks ---
+        if match.pay_days is not None and match.pay_days > 0 and (
+            match.gross_wage == 0 or match.pf_wage == 0
+        ):
+            issues.append(
+                AuditIssue(
+                    employee_code=code,
+                    employee_name=name,
+                    base_row_index=match.base_row_index,
+                    field="pf_wage",
+                    severity=AuditSeverity.WARNING,
+                    issue_type="ZERO_WAGE_WITH_DAYS",
+                    description=(
+                        f"Employee has {match.pay_days} pay days but ₹0 Gross/PF Wage. Confirm if unpaid leave or missing data."
+                    ),
+                    suggested_action="Set Pay Days to 0 (full NCP) or enter earned wages.",
+                )
+            )
+        elif match.pay_days is not None and match.pay_days == 0 and (
+            (match.gross_wage or 0) > 0 or (match.pf_wage or 0) > 0
+        ):
+            issues.append(
+                AuditIssue(
+                    employee_code=code,
+                    employee_name=name,
+                    base_row_index=match.base_row_index,
+                    field="pay_days",
+                    severity=AuditSeverity.WARNING,
+                    issue_type="WAGE_WITH_ZERO_DAYS",
+                    description=(
+                        f"Employee has 0 Pay Days yet non-zero wages (PF ₹{match.pf_wage or 0:,.2f} / Gross ₹{match.gross_wage or 0:,.2f}). "
+                        "EPFO ECR 2.0 flags full-month NCP with active wages unless it is arrear/settlement pay."
+                    ),
+                    suggested_action="Verify payable days or mark remark as arrear payment.",
                 )
             )
 
@@ -319,10 +498,11 @@ Context:
 - Sample of finalized records:
 {json.dumps(sample_records, indent=2)}
 
-Please perform an independent forensic audit:
+Please perform an independent forensic audit against updated 2026 EPFO ECR 2.0 & Code on Social Security guidelines:
 1. Examine if any client names were wrongly matched to base employees (e.g. father's name or completely different family names).
-2. Check if wage numbers look plausible relative to present days (e.g. 1 day worked with full ₹15,000 wage without proration, or accidental typos like ₹1,50,000).
-3. Check for any patterns of human reviewer oversight.
+2. Check if wage numbers look plausible relative to present days (e.g. 1 day worked with full ₹25,000 wage without proration, or accidental typos like ₹1,50,000).
+3. Verify ₹25,000 EPFO wage cap (max ₹3,000 employee share at 12%), 50% Code on Wages Basic/PF ratio relative to Gross, ₹21,000 ESIC threshold, and whole-integer NCP days.
+4. Check for any patterns of human reviewer oversight.
 
 Return a JSON object adhering to this schema:
 {{

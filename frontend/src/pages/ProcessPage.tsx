@@ -112,7 +112,7 @@ export default function ProcessPage() {
     if (!sessionId) return
     setExporting(true)
     try {
-      await exportExcel(sessionId, force)
+      await exportExcel(sessionId, force, summary?.base_file_name)
       toast.success('Updated base Excel downloaded successfully!')
       setShowAuditModal(false)
     } catch (err: any) {

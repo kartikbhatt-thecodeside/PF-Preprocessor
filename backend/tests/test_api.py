@@ -118,6 +118,7 @@ def test_api_upload_process_review_export():
             export_res = client.get(f"/api/export/{session_id}")
             assert export_res.status_code == 200
             assert export_res.headers["content-type"] == "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            assert 'filename="base_template.xlsx"' in export_res.headers.get("content-disposition", "")
             assert len(export_res.content) > 0
 
             # Inspect downloaded Excel in memory
