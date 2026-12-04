@@ -203,17 +203,16 @@ def test_full_deterministic_pipeline():
         assert out_ws.cell(row=3, column=11).value == "Accounts"
 
         # Verified: Anil Patel (EMP004 - unmatched base employee who left the company)
-        # MUST BE IGNORED / REMOVED from the final Excel, followed by Total row!
-        codes_in_final = [out_ws.cell(row=r, column=1).value for r in range(3, out_ws.max_row)]
+        # MUST BE IGNORED / REMOVED from the final Excel, with NO extra Total row!
+        codes_in_final = [out_ws.cell(row=r, column=1).value for r in range(3, out_ws.max_row + 1)]
         assert "EMP004" not in codes_in_final, "Inactive employee EMP004 was not removed from final Excel!"
-        assert len(codes_in_final) == 3, f"Expected 3 active employee rows before Total, found {len(codes_in_final)}"
+        assert len(codes_in_final) == 3, f"Expected 3 active employee rows with no Total row, found {len(codes_in_final)}"
+        assert out_ws.max_row == 5, f"Expected max_row=5 (no Total row), got {out_ws.max_row}"
 
-        # Verify summary Total row at bottom (PF Wage, ESI Wage, Gross Wage)
-        total_row = out_ws.max_row
-        assert out_ws.cell(row=total_row, column=2).value == "Total"
-        assert out_ws.cell(row=total_row, column=6).value == 42500  # 15000 + 12500 + 15000
-        assert out_ws.cell(row=total_row, column=7).value == 0
-        assert out_ws.cell(row=total_row, column=8).value == 63000  # 25000 + 18000 + 20000
+        # Summary totals on review screen match confirmed exportable rows (including ESI Wage)
+        assert summary.total_pf_wage == 42500.0
+        assert summary.total_esi_wage == 0.0
+        assert summary.total_gross == 63000.0
 
         print("\nALL PIPELINE TESTS PASSED COMPLETELY AND DETERMINISTICALLY!")
 
@@ -429,7 +428,7 @@ def test_pay_days_priority_x000d_sanitization_and_uma_vidh():
     """Verify:
     1) Pay Days beats Work Days when both columns exist in input file.
     2) _x000D_ control codes in names are stripped cleanly.
-    3) Export Total row sums PF Wage, ESI Wage, and Gross Wage.
+    3) Export sheet has no Total row, while SessionSummary totals include PF, ESI, and Gross.
     """
     temp_dir = tempfile.mkdtemp()
     try:
@@ -478,10 +477,10 @@ def test_pay_days_priority_x000d_sanitization_and_uma_vidh():
         out_ws = out_wb.active
         assert out_ws.cell(row=3, column=2).value == "ZANZE BHAVNA HARSHAD"
         assert out_ws.cell(row=3, column=5).value == 27
-        assert out_ws.cell(row=4, column=2).value == "Total"
-        assert out_ws.cell(row=4, column=6).value == 12000
-        assert out_ws.cell(row=4, column=7).value == 0
-        assert out_ws.cell(row=4, column=8).value == 18000
+        assert out_ws.max_row == 3, f"Export should not include a Total row, got max_row={out_ws.max_row}"
+        assert summary.total_pf_wage == 12000.0
+        assert summary.total_esi_wage == 0.0
+        assert summary.total_gross == 18000.0
 
         # Check real UMA VIDH session files if present
         uma_base = r"data/uploads/2fa31325-5515-4bec-8ade-364db4536d27/base_template.xlsx"

@@ -93,12 +93,20 @@ async def update_review(session_id: str, body: ReviewUpdate) -> SessionSummary:
                         match.base_name = None
                 break
 
-    # Recalculate totals
+    # Recalculate totals across confirmed exportable matches
+    confirmed_matches = [
+        m
+        for m in summary.matches
+        if m.confirmed and m.match_status != MatchStatus.UNMATCHED
+    ]
     summary.total_gross = sum(
-        m.gross_wage for m in summary.matches if m.gross_wage is not None
+        m.gross_wage for m in confirmed_matches if m.gross_wage is not None
     )
     summary.total_pf_wage = sum(
-        m.pf_wage for m in summary.matches if m.pf_wage is not None
+        m.pf_wage for m in confirmed_matches if m.pf_wage is not None
+    )
+    summary.total_esi_wage = sum(
+        m.esi_wage for m in confirmed_matches if m.esi_wage is not None
     )
     summary.matched = sum(
         1

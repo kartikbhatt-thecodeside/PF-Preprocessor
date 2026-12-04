@@ -156,11 +156,19 @@ def match_employees(
     unmatched_count = sum(
         1 for m in matches if m.match_status == MatchStatus.UNMATCHED
     )
+    confirmed_matches = [
+        m
+        for m in matches
+        if m.confirmed and m.match_status != MatchStatus.UNMATCHED
+    ]
     total_gross = sum(
-        m.gross_wage for m in matches if m.gross_wage is not None
+        m.gross_wage for m in confirmed_matches if m.gross_wage is not None
     )
     total_pf_wage = sum(
-        m.pf_wage for m in matches if m.pf_wage is not None
+        m.pf_wage for m in confirmed_matches if m.pf_wage is not None
+    )
+    total_esi_wage = sum(
+        m.esi_wage for m in confirmed_matches if m.esi_wage is not None
     )
 
     return SessionSummary(
@@ -173,5 +181,6 @@ def match_employees(
         unmatched=unmatched_count,
         total_gross=total_gross,
         total_pf_wage=total_pf_wage,
+        total_esi_wage=total_esi_wage,
         extraction_notes=extraction_notes,
     )

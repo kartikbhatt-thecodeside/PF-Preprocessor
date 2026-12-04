@@ -1,22 +1,38 @@
 import { CheckCircle, AlertTriangle, XCircle, IndianRupee, UserX } from 'lucide-react'
-import { SessionSummary } from '../types'
+import { MatchResult, MatchStatus, SessionSummary } from '../types'
 
 interface SummaryCardsProps {
   summary: SessionSummary
+  matches?: MatchResult[]
 }
 
 function formatINR(value: number): string {
-  return value.toLocaleString('en-IN', { maximumFractionDigits: 0 })
+  return value.toLocaleString('en-IN', { maximumFractionDigits: 2 })
 }
 
-export default function SummaryCards({ summary }: SummaryCardsProps) {
+export default function SummaryCards({ summary, matches }: SummaryCardsProps) {
+  const activeMatches = matches ?? summary.matches ?? []
+  const confirmedMatches = activeMatches.filter(
+    (m) => m.confirmed && m.match_status !== MatchStatus.UNMATCHED
+  )
+
   const totalBase = summary.base_employees?.length || 0
   const matchedBaseIndices = new Set(
-    (summary.matches || [])
-      .filter((m) => m.confirmed && m.base_row_index != null)
+    confirmedMatches
+      .filter((m) => m.base_row_index != null)
       .map((m) => m.base_row_index)
   )
   const inactiveMasterCount = Math.max(0, totalBase - matchedBaseIndices.size)
+
+  const totalGross = matches
+    ? confirmedMatches.reduce((acc, m) => acc + (m.gross_wage ?? 0), 0)
+    : summary.total_gross
+  const totalPfWage = matches
+    ? confirmedMatches.reduce((acc, m) => acc + (m.pf_wage ?? 0), 0)
+    : summary.total_pf_wage
+  const totalEsiWage = matches
+    ? confirmedMatches.reduce((acc, m) => acc + (m.esi_wage ?? 0), 0)
+    : (summary.total_esi_wage ?? 0)
 
   const cards = [
     {
@@ -85,13 +101,19 @@ export default function SummaryCards({ summary }: SummaryCardsProps) {
               {card.value !== null ? (
                 <p className={`text-3xl font-bold ${card.textColor}`}>{card.value}</p>
               ) : (
-                <div className="space-y-0.5">
-                  <p className={`text-sm font-semibold ${card.textColor}`}>
-                    Gross: ₹{formatINR(summary.total_gross)}
-                  </p>
-                  <p className={`text-sm font-semibold ${card.textColor}`}>
-                    PF Wage: ₹{formatINR(summary.total_pf_wage)}
-                  </p>
+                <div className="w-full max-w-[200px] space-y-1 text-left">
+                  <div className={`flex items-center justify-between gap-2 text-xs font-semibold ${card.textColor}`}>
+                    <span>PF Wage</span>
+                    <span className="tabular-nums">₹{formatINR(totalPfWage)}</span>
+                  </div>
+                  <div className={`flex items-center justify-between gap-2 text-xs font-semibold ${card.textColor}`}>
+                    <span>ESI Wage</span>
+                    <span className="tabular-nums">₹{formatINR(totalEsiWage)}</span>
+                  </div>
+                  <div className={`flex items-center justify-between gap-2 text-xs font-semibold ${card.textColor} border-t border-blue-200/70 pt-1`}>
+                    <span>Gross</span>
+                    <span className="tabular-nums">₹{formatINR(totalGross)}</span>
+                  </div>
                 </div>
               )}
               <p className="text-xs text-gray-500 mt-1 font-medium uppercase tracking-wide">

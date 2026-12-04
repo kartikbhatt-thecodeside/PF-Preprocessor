@@ -62,6 +62,7 @@ export interface SessionSummary {
   unmatched: number;
   total_gross: number;
   total_pf_wage: number;
+  total_esi_wage: number;
   base_employees: BaseEmployee[];
   matches: MatchResult[];
   unmatched_client: MatchResult[];

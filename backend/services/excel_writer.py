@@ -2,16 +2,10 @@
 
 import re
 from openpyxl import load_workbook
-from openpyxl.styles import Border, Font, Side
 from openpyxl.workbook import Workbook
 
 from config import Settings
 from models.schemas import MatchResult, MatchStatus
-
-
-def _clean_numeric_total(val: float) -> int | float:
-    rounded = round(val, 2)
-    return int(rounded) if rounded.is_integer() else rounded
 
 
 def write_updated_base(
@@ -92,56 +86,19 @@ def write_updated_base(
         if base_idx not in matched_base_indices:
             ws.delete_rows(row, 1)
 
-    # 3. Append summary Total row below PF Wage (Col F), ESI Wage (Col G), Gross Wage (Col H)
-    last_emp_row = ws.max_row
-    if last_emp_row >= 3:
-        total_row = last_emp_row + 1
-        pf_sum = 0.0
-        esi_sum = 0.0
-        gross_sum = 0.0
-
-        for r in range(3, last_emp_row + 1):
-            v_pf = ws.cell(row=r, column=6).value
-            v_esi = ws.cell(row=r, column=7).value
-            v_gross = ws.cell(row=r, column=8).value
-            if isinstance(v_pf, (int, float)):
-                pf_sum += float(v_pf)
-            if isinstance(v_esi, (int, float)):
-                esi_sum += float(v_esi)
-            if isinstance(v_gross, (int, float)):
-                gross_sum += float(v_gross)
-
-        bold_font = Font(bold=True)
-        thin_side = Side(style="thin", color="000000")
-        total_border = Border(top=thin_side, bottom=thin_side)
-
-        label_cell = ws.cell(row=total_row, column=2, value="Total")
-        label_cell.font = bold_font
-        label_cell.border = total_border
-
-        for col_idx, total_val in (
-            (6, pf_sum),
-            (7, esi_sum),
-            (8, gross_sum),
-        ):
-            c = ws.cell(row=total_row, column=col_idx, value=_clean_numeric_total(total_val))
-            c.font = bold_font
-            c.border = total_border
-
     workbook.save(output_path)
 
-    # 4. Deterministic post-write Excel checksum verification
-    if last_emp_row >= 3:
-        expected_rows = len(matched_base_indices)
-        verify_wb = load_workbook(output_path, read_only=True, data_only=True)
-        try:
-            v_ws = verify_wb.active
-            actual_emp_rows = max(0, v_ws.max_row - 3)  # minus Row 1, Row 2, and final Total row
-            if actual_emp_rows != expected_rows:
-                raise ValueError(
-                    f"Post-write verification failed: expected {expected_rows} active employee rows, found {actual_emp_rows}"
-                )
-        finally:
-            verify_wb.close()
+    # 3. Deterministic post-write Excel checksum verification (no extra Total row)
+    expected_rows = len(matched_base_indices)
+    verify_wb = load_workbook(output_path, read_only=True, data_only=True)
+    try:
+        v_ws = verify_wb.active
+        actual_emp_rows = max(0, v_ws.max_row - 2)  # minus Row 1 metadata and Row 2 headers
+        if actual_emp_rows != expected_rows:
+            raise ValueError(
+                f"Post-write verification failed: expected {expected_rows} active employee rows, found {actual_emp_rows}"
+            )
+    finally:
+        verify_wb.close()
 
     return output_path

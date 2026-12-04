@@ -61,6 +61,8 @@ def test_api_upload_process_review_export():
             assert summary["unmatched"] == 1
             assert summary["total_gross"] > 0
             assert summary["total_pf_wage"] > 0
+            assert "total_esi_wage" in summary
+            assert summary["total_esi_wage"] == 0.0
 
             # 3. Test Get Session
             get_res = client.get(f"/api/session/{session_id}")
@@ -79,6 +81,7 @@ def test_api_upload_process_review_export():
                             "base_row_index": base_row_idx,
                             "pay_days": 29.0,
                             "pf_wage": 14500.0,
+                            "esi_wage": 18500.0,
                             "confirmed": True,
                         }
                     ],
@@ -89,6 +92,8 @@ def test_api_upload_process_review_export():
                 updated_match = next(m for m in updated_summary["matches"] if m["base_row_index"] == base_row_idx)
                 assert updated_match["pay_days"] == 29.0
                 assert updated_match["pf_wage"] == 14500.0
+                assert updated_match["esi_wage"] == 18500.0
+                assert updated_summary["total_esi_wage"] == 18500.0
 
             # 4b. Test Independent Audit Endpoint
             audit_res = client.post(f"/api/audit/{session_id}?enable_ai=false")
@@ -142,9 +147,10 @@ def test_api_upload_process_review_export():
 
             # Row 1 metadata untouched
             assert downloaded_ws.cell(row=1, column=1).value == "Attandence For Month: OCT-2026 | Plant: Thane Unit-1"
-            # Row 2 headers untouched
+            # Row 2 headers untouched & no trailing Total row
             assert downloaded_ws.cell(row=2, column=1).value == "Code"
             assert downloaded_ws.cell(row=2, column=5).value == "Pay Days"
+            assert downloaded_ws.cell(row=downloaded_ws.max_row, column=2).value != "Total"
 
             # 6. Test rejecting a match persists UNMATCHED status
             if base_row_idx is not None:

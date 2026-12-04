@@ -97,6 +97,14 @@ async def get_session(session_id: str) -> SessionSummary:
     else:
         summary_dict = result_data
     summary = SessionSummary(**summary_dict)
+    confirmed_matches = [
+        m
+        for m in summary.matches
+        if m.confirmed and m.match_status.value != "UNMATCHED"
+    ]
+    summary.total_gross = sum(m.gross_wage for m in confirmed_matches if m.gross_wage is not None)
+    summary.total_pf_wage = sum(m.pf_wage for m in confirmed_matches if m.pf_wage is not None)
+    summary.total_esi_wage = sum(m.esi_wage for m in confirmed_matches if m.esi_wage is not None)
     if not summary.base_file_name:
         summary.base_file_name = session.get("base_file_name")
     return summary

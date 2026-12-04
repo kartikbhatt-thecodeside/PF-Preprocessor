@@ -116,6 +116,7 @@ class SessionSummary(BaseModel):
     unmatched: int
     total_gross: float
     total_pf_wage: float
+    total_esi_wage: float = 0.0
     base_employees: list[BaseEmployee]
     matches: list[MatchResult]
     unmatched_client: list[MatchResult]

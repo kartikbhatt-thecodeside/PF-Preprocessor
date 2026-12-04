@@ -195,7 +195,7 @@ export default function ProcessPage() {
       </div>
 
       {/* Summary Cards */}
-      <SummaryCards summary={summary} />
+      <SummaryCards summary={summary} matches={matches} />
 
       {/* Review Grid */}
       <ReviewGrid matches={matches} onUpdateMatch={handleUpdateMatch} />
