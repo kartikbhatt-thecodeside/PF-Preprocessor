@@ -1,27 +1,32 @@
 import { FileSpreadsheet } from 'lucide-react'
 import FileUpload from '../../components/FileUpload'
 import ModuleBreadcrumb from '../../components/ModuleBreadcrumb'
+import { useLanguage } from '../../i18n/translations'
 
 export default function DirectDebitPage() {
+  const { t } = useLanguage()
+
   return (
     <div>
       <ModuleBreadcrumb
-        moduleName="Direct Debit Update"
-        badge="Active Module"
+        moduleName={t('Direct Debit Update', 'ડાયરેક્ટ ડેબિટ અપડેટ')}
+        badge={t('Active Module', 'સક્રિય વિભાગ')}
         badgeVariant="active"
       />
 
       {/* Welcome Section */}
-      <div className="text-center mb-10">
+      <div className="text-center mb-8">
         <div className="inline-flex items-center justify-center w-16 h-16 bg-indigo-100 rounded-2xl mb-4">
-          <FileSpreadsheet className="h-8 w-8 text-indigo-600" />
+          <FileSpreadsheet className="h-8 w-8 text-indigo-700" />
         </div>
-        <h1 className="text-3xl font-bold text-gray-900 mb-2">
-          Direct Debit Update
+        <h1 className="text-3xl font-bold text-slate-900 mb-2">
+          {t('Direct Debit Update', 'ડાયરેક્ટ ડેબિટ અપડેટ')}
         </h1>
-        <p className="text-gray-500 max-w-lg mx-auto">
-          Upload your base template and client payroll file to automatically match
-          employees, reconcile PF wages, and generate updated output files.
+        <p className="text-base text-slate-600 max-w-xl mx-auto">
+          {t(
+            'Upload both Excel/payroll files below to match employees, check PF Wage & ESI Wage, and prepare your clean output sheet.',
+            'કર્મચારીઓ મેચ કરવા, PF Wage અને ESI Wage તપાસવા અને ફાઇનલ શીટ બનાવવા માટે નીચે બંને ફાઇલો અપલોડ કરો.'
+          )}
         </p>
       </div>
 

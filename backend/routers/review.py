@@ -122,16 +122,22 @@ async def update_review(session_id: str, body: ReviewUpdate) -> SessionSummary:
     summary.unmatched = len(summary.unmatched_client)
 
     # Save updated summary back to DB
+    if not summary.base_file_name:
+        summary.base_file_name = session.get("base_file_name")
+    if not summary.client_file_name:
+        summary.client_file_name = session.get("client_file_name")
     updated_dict = summary.model_dump()
     result_json = json.dumps(updated_dict, default=str)
 
-    await database.update_session(
+    updated_row = await database.update_session(
         session_id,
         result_data=result_json,
         matched_count=summary.matched,
         review_count=summary.needs_review,
         unmatched_count=summary.unmatched,
     )
+    if updated_row and updated_row.get("updated_at"):
+        summary.updated_at = str(updated_row["updated_at"])
 
     return summary
 

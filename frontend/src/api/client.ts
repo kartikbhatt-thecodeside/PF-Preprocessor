@@ -56,6 +56,7 @@ function extractFilenameFromHeader(headerValue?: string): string | null {
 export interface ExportOutcome {
   auditStatus: string;
   aiWarning: string | null;
+  downloadedFileName: string;
 }
 
 export async function exportExcel(
@@ -87,6 +88,7 @@ export async function exportExcel(
   return {
     auditStatus: String(res.headers['x-audit-status'] || 'DETERMINISTIC_ONLY'),
     aiWarning: res.headers['x-ai-audit-warning'] ? String(res.headers['x-ai-audit-warning']) : null,
+    downloadedFileName: downloadName,
   };
 }
 

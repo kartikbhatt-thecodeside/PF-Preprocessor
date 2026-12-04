@@ -57,6 +57,9 @@ export interface BaseEmployee {
 export interface SessionSummary {
   session_id: string;
   base_file_name?: string | null;
+  client_file_name?: string | null;
+  payroll_period?: string | null;
+  updated_at?: string | null;
   matched: number;
   needs_review: number;
   unmatched: number;
@@ -109,6 +112,8 @@ export interface AuditReport {
   ai_audit_status?: 'PASSED' | 'FAILED' | 'SKIPPED';
   ai_audit_error?: string | null;
   human_decisions_reviewed: number;
+  rule_version?: string | null;
+  rule_source?: string | null;
 }
 
 export interface SystemSettingsInfo {

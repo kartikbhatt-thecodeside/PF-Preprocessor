@@ -239,14 +239,17 @@ async def update_session(
         else:
             serialised = current["result_data"]
 
+        from datetime import datetime, timezone
+        now_iso = datetime.now(timezone.utc).isoformat()
+
         await db.execute(
             """
             UPDATE processing_sessions
             SET status = ?, matched_count = ?, review_count = ?, unmatched_count = ?,
-                result_data = ?, updated_at = CURRENT_TIMESTAMP
+                result_data = ?, updated_at = ?
             WHERE id = ?
             """,
-            (new_status, new_matched, new_review, new_unmatched, serialised, session_id),
+            (new_status, new_matched, new_review, new_unmatched, serialised, now_iso, session_id),
         )
         await db.commit()
 
@@ -259,6 +262,7 @@ async def update_session(
             "matched_count": new_matched,
             "review_count": new_review,
             "unmatched_count": new_unmatched,
+            "updated_at": now_iso,
             "result_data": result_data if result_data is not None else current["result_data"],
         }
         return updated

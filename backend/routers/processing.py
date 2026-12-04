@@ -1,6 +1,7 @@
 import asyncio
 import os
 import json
+import re
 from fastapi import APIRouter, HTTPException
 from models.schemas import ProcessResponse, SessionSummary
 from config import Settings
@@ -8,6 +9,27 @@ import database
 from services import file_parser, gemini_extractor, matching_engine, deterministic_extractor
 
 router = APIRouter(prefix="/api", tags=["processing"])
+
+
+def _extract_period_label(wb, base_file_name: str | None, client_file_name: str | None) -> str | None:
+    """Derive a clean human-readable payroll period label from base Row 1 metadata or filenames."""
+    try:
+        ws = wb.active
+        row1_vals = [
+            re.sub(r"_x00[0-9a-fA-F]{2}_", " ", str(ws.cell(row=1, column=c).value or "")).strip()
+            for c in range(1, min(ws.max_column, 8) + 1)
+        ]
+        joined = " ".join(v for v in row1_vals if v).strip()
+        if joined:
+            return re.sub(r"\s+", " ", joined)[:120]
+    except Exception:
+        pass
+    for candidate in (client_file_name, base_file_name):
+        if candidate:
+            m = re.search(r"([A-Za-z]{3,9}['\-\s]?\d{2,4})", candidate)
+            if m:
+                return m.group(1).strip()
+    return None
 
 
 @router.post("/process/{session_id}")
@@ -33,7 +55,7 @@ async def process_session(session_id: str) -> ProcessResponse:
     file_ext = os.path.splitext(client_filename)[1].lower()
 
     # Step 1: Parse base template (offloaded from event loop for concurrent users)
-    _, base_employees = await asyncio.to_thread(file_parser.parse_base_template, base_path)
+    base_wb, base_employees = await asyncio.to_thread(file_parser.parse_base_template, base_path)
 
     # Step 2: Attempt fast deterministic extraction (supports .xlsx, .xls, .csv, and structured .pdf)
     extraction_result = await asyncio.to_thread(
@@ -60,12 +82,16 @@ async def process_session(session_id: str) -> ProcessResponse:
         extraction_result.extraction_notes,
     )
     summary.base_file_name = session.get("base_file_name")
+    summary.client_file_name = session.get("client_file_name")
+    summary.payroll_period = _extract_period_label(
+        base_wb, session.get("base_file_name"), session.get("client_file_name")
+    )
 
     # Serialize summary and update session in DB
     summary_dict = summary.model_dump() if hasattr(summary, "model_dump") else summary.dict()
     result_data = json.dumps(summary_dict, default=str)
 
-    await database.update_session(
+    updated_row = await database.update_session(
         session_id,
         result_data=result_data,
         matched_count=summary.matched,
@@ -73,6 +99,8 @@ async def process_session(session_id: str) -> ProcessResponse:
         unmatched_count=summary.unmatched,
         status="completed",
     )
+    if updated_row and updated_row.get("updated_at"):
+        summary.updated_at = str(updated_row["updated_at"])
 
     return ProcessResponse(session_id=session_id, summary=summary)
 
@@ -107,4 +135,8 @@ async def get_session(session_id: str) -> SessionSummary:
     summary.total_esi_wage = sum(m.esi_wage for m in confirmed_matches if m.esi_wage is not None)
     if not summary.base_file_name:
         summary.base_file_name = session.get("base_file_name")
+    if not summary.client_file_name:
+        summary.client_file_name = session.get("client_file_name")
+    if not summary.updated_at and session.get("updated_at"):
+        summary.updated_at = str(session["updated_at"])
     return summary

@@ -111,6 +111,9 @@ class SessionSummary(BaseModel):
 
     session_id: str
     base_file_name: str | None = None
+    client_file_name: str | None = None
+    payroll_period: str | None = None
+    updated_at: str | None = None
     matched: int
     needs_review: int
     unmatched: int
@@ -177,6 +180,8 @@ class AuditReport(BaseModel):
     ai_audit_status: str = "SKIPPED"  # "PASSED" | "FAILED" | "SKIPPED"
     ai_audit_error: str | None = None
     human_decisions_reviewed: int
+    rule_version: str | None = "Pre-Flight Engine (2026 Config)"
+    rule_source: str | None = "Configured PF Cap ₹25,000 (S.O. 5109(E) Sep 2026) • ESIC Cap ₹21,000 • 50% Wage Rule"
 
 
 # ---------------------------------------------------------------------------
