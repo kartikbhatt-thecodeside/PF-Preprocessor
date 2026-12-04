@@ -10,7 +10,7 @@ This repository is a LAN-ready Windows desktop + FastAPI + React payroll reconci
 
 - **Desktop EXE entry:** `desktop_app.py` (sets CWD to the `.exe` folder so `data/payroll.db` persists across upgrades)
 - **Backend (`backend/`):** FastAPI (`main.py`), SQLite + `aiosqlite` (`database.py`), Pydantic v2 (`models/schemas.py`), routers (`routers/*.py`), deterministic payroll & audit engines (`services/*.py`), integration/unit tests (`backend/tests/*.py`)
-- **Frontend (`frontend/`):** React 19 + TypeScript + Vite (`src/pages/`, `src/components/`, `src/api/client.ts`), built to `frontend/dist/` and served directly by FastAPI & the `.exe`
+- **Frontend (`frontend/`):** React 19 + TypeScript + Vite (`src/pages/HubPage.tsx`, modular workflow folders under `src/modules/{direct-debit,pf-challan,master-update}/`, shared UI under `src/components/`, `src/api/client.ts`), built to `frontend/dist/` and served directly by FastAPI & the `.exe`
 
 ## Standard Verification Commands
 
