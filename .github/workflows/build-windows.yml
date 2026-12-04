@@ -12,6 +12,22 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Calculate next version
+        id: version
+        shell: pwsh
+        run: |
+          git fetch --tags --force
+          $latest = git tag --list "v1.0.*" --sort=-v:refname | Select-Object -First 1
+          if ($latest -match '^v1\.0\.(\d+)$') {
+            $nextPatch = [int]$matches[1] + 1
+          } else {
+            $nextPatch = 1
+          }
+          $newTag = "v1.0.$nextPatch"
+          echo "tag=$newTag" >> $env:GITHUB_OUTPUT
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -37,7 +53,7 @@ jobs:
 
       - name: Build Windows EXE
         run: |
-          pyinstaller --noconfirm --onefile --console --name "PF-Preprocessor" `
+          pyinstaller --noconfirm --onefile --console --name "PF-Preprocessor-${{ steps.version.outputs.tag }}" `
             --paths "backend" `
             --add-data "frontend/dist;frontend/dist" `
             --add-data "backend;backend" `
@@ -47,8 +63,9 @@ jobs:
             desktop_app.py
 
       - name: Publish GitHub Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
-          tag_name: v1.0.0
-          name: PF-Preprocessor v1.0.0 (Windows)
-          files: dist/PF-Preprocessor.exe
+          tag_name: ${{ steps.version.outputs.tag }}
+          name: PF-Preprocessor ${{ steps.version.outputs.tag }} (Windows)
+          files: dist/PF-Preprocessor-${{ steps.version.outputs.tag }}.exe
+          generate_release_notes: true
