@@ -10,7 +10,6 @@ import {
   Network,
   Copy,
   KeyRound,
-  Sparkles,
   Eye,
   EyeOff,
   CheckCircle2,
@@ -500,17 +499,17 @@ export default function ClientSettings() {
                             <button
                               type="button"
                               onClick={() => startEdit(client)}
-                              className="inline-flex items-center gap-1 px-3 py-1.5 bg-indigo-50 text-indigo-700 text-xs font-semibold rounded-lg border border-indigo-200 hover:bg-indigo-100 cursor-pointer"
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-slate-600 hover:text-indigo-700 hover:bg-indigo-50 text-xs font-semibold rounded-lg transition-colors cursor-pointer"
                             >
-                              <Pencil className="h-3 w-3" />
+                              <Pencil className="h-3.5 w-3.5" />
                               {t('Edit', 'સુધારો')}
                             </button>
                             <button
                               type="button"
                               onClick={() => setDeleteConfirmId(client.id!)}
-                              className="inline-flex items-center gap-1 px-3 py-1.5 bg-rose-50 text-rose-700 text-xs font-semibold rounded-lg border border-rose-200 hover:bg-rose-100 cursor-pointer"
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-slate-500 hover:text-rose-700 hover:bg-rose-50 text-xs font-medium rounded-lg transition-colors cursor-pointer"
                             >
-                              <Trash2 className="h-3 w-3" />
+                              <Trash2 className="h-3.5 w-3.5" />
                               {t('Delete', 'દૂર કરો')}
                             </button>
                           </div>
@@ -557,17 +556,15 @@ export default function ClientSettings() {
           <div className="p-6 space-y-6 border-t border-slate-200">
             {/* Office LAN Share URL Card */}
             {sysInfo && (
-              <div className="bg-indigo-50/70 border border-indigo-200 rounded-xl p-5">
+              <div className="bg-slate-50 border border-slate-200 rounded-xl p-5">
                 <div className="flex items-start justify-between gap-4 mb-3">
                   <div className="flex items-center gap-2.5">
-                    <div className="bg-indigo-600 text-white p-2 rounded-lg">
-                      <Network className="h-5 w-5" />
-                    </div>
+                    <Network className="h-5 w-5 text-indigo-600 shrink-0" />
                     <div>
-                      <h3 className="text-sm font-bold text-indigo-950">
+                      <h3 className="text-sm font-bold text-slate-900">
                         {t('Office LAN Share URL', 'ઓફિસ LAN શેર લિંક')}
                       </h3>
-                      <p className="text-xs text-indigo-700">
+                      <p className="text-xs text-slate-600">
                         {t(
                           `Open this link on other office PCs on the same Wi-Fi/LAN (${sysInfo.hostname})`,
                           `આ લિંક ઓફિસના અન્ય PC ના બ્રાઉઝરમાં ખોલો (${sysInfo.hostname})`
@@ -575,7 +572,7 @@ export default function ClientSettings() {
                       </p>
                     </div>
                   </div>
-                  <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-white text-indigo-700 border border-indigo-200">
+                  <span className="text-xs font-medium text-slate-500">
                     Port {sysInfo.port}
                   </span>
                 </div>
@@ -586,7 +583,7 @@ export default function ClientSettings() {
                     readOnly
                     value={sysInfo.share_url}
                     onClick={(e) => (e.target as HTMLInputElement).select()}
-                    className="flex-1 px-3.5 py-2 bg-white border border-indigo-200 rounded-lg font-mono text-sm font-semibold text-indigo-900 focus:outline-none"
+                    className="flex-1 px-3.5 py-2 bg-white border border-slate-300 rounded-lg font-mono text-sm font-semibold text-slate-900 focus:outline-none"
                   />
                   <button
                     type="button"
@@ -622,9 +619,7 @@ export default function ClientSettings() {
             <div className="border border-slate-200 rounded-xl p-5">
               <div className="flex items-start justify-between gap-4 mb-3">
                 <div className="flex items-center gap-2.5">
-                  <div className="bg-indigo-100 text-indigo-700 p-2 rounded-lg">
-                    <KeyRound className="h-5 w-5" />
-                  </div>
+                  <KeyRound className="h-5 w-5 text-indigo-600 shrink-0" />
                   <div>
                     <h3 className="text-sm font-bold text-slate-900">
                       {t('Gemini AI Integration (Optional)', 'Gemini AI સેટઅપ (વૈકલ્પિક)')}
@@ -640,13 +635,15 @@ export default function ClientSettings() {
 
                 {sysInfo && (
                   <span
-                    className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold border shrink-0 ${
-                      sysInfo.ai_configured
-                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                        : 'bg-slate-100 text-slate-600 border-slate-200'
+                    className={`inline-flex items-center gap-1.5 text-xs font-semibold shrink-0 ${
+                      sysInfo.ai_configured ? 'text-emerald-700' : 'text-slate-500'
                     }`}
                   >
-                    <Sparkles className="h-3.5 w-3.5" />
+                    <span
+                      className={`w-2 h-2 rounded-full ${
+                        sysInfo.ai_configured ? 'bg-emerald-500' : 'bg-slate-400'
+                      }`}
+                    />
                     {sysInfo.ai_configured
                       ? t('AI Active', 'AI ચાલુ')
                       : t('Offline Mode', 'ઓફલાઇન મોડ')}
@@ -655,19 +652,17 @@ export default function ClientSettings() {
               </div>
 
               {sysInfo?.ai_configured && (
-                <div className="mb-4 px-3.5 py-2.5 rounded-lg bg-emerald-50/70 border border-emerald-200 flex items-center justify-between gap-3 flex-wrap text-xs">
-                  <div className="text-emerald-900">
+                <div className="mb-4 py-2.5 border-y border-slate-100 flex items-center justify-between gap-3 flex-wrap text-xs">
+                  <div className="text-slate-700">
                     <span className="font-semibold">{t('Saved Key:', 'સેવ કરેલ કી:')}</span>{' '}
-                    <code className="bg-white px-2 py-0.5 rounded border border-emerald-200 font-mono">
-                      {sysInfo.masked_api_key}
-                    </code>
+                    <code className="font-mono text-slate-900">{sysInfo.masked_api_key}</code>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-3">
                     <button
                       type="button"
                       onClick={handleTestAi}
                       disabled={testingKey}
-                      className="px-3 py-1 bg-white border border-emerald-300 text-emerald-700 font-semibold rounded hover:bg-emerald-100 cursor-pointer"
+                      className="text-xs font-semibold text-indigo-700 hover:underline cursor-pointer"
                     >
                       {testingKey ? t('Testing…', 'તપાસી રહ્યા છીએ…') : t('Test Connection', 'કનેક્શન તપાસો')}
                     </button>
@@ -675,7 +670,7 @@ export default function ClientSettings() {
                       type="button"
                       onClick={handleClearApiKey}
                       disabled={savingKey}
-                      className="px-3 py-1 bg-white border border-rose-200 text-rose-700 font-semibold rounded hover:bg-rose-50 cursor-pointer"
+                      className="text-xs font-medium text-rose-700 hover:underline cursor-pointer"
                     >
                       {t('Remove Key', 'કી દૂર કરો')}
                     </button>

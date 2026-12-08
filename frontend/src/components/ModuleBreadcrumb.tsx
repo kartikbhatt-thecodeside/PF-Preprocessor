@@ -35,28 +35,27 @@ export default function ModuleBreadcrumb({
   }
 
   return (
-    <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-      <div className="flex items-center gap-2 text-sm text-slate-500">
+    <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-sm">
+      <div className="flex items-center gap-2 text-slate-500">
         <Link
           to={parentTo}
           onClick={handleBack}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-slate-200 font-semibold text-indigo-700 hover:bg-indigo-50 hover:border-indigo-300 transition-colors shadow-xs"
+          className="inline-flex items-center gap-1.5 font-medium text-indigo-700 hover:text-indigo-900 hover:underline transition-colors"
         >
           <ArrowLeft className="h-4 w-4" />
           {parentLabel || t('All Modules', 'બધા વિભાગો')}
         </Link>
         <span className="text-slate-300">/</span>
-        <span className="font-semibold text-slate-800 text-base">{moduleName}</span>
+        <span className="font-semibold text-slate-800">{moduleName}</span>
       </div>
 
       {badge && (
-        <span
-          className={`inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold border ${
-            badgeVariant === 'active'
-              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-              : 'bg-indigo-50 text-indigo-700 border-indigo-200'
-          }`}
-        >
+        <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600">
+          <span
+            className={`w-1.5 h-1.5 rounded-full ${
+              badgeVariant === 'active' ? 'bg-emerald-500' : 'bg-slate-400'
+            }`}
+          />
           {badge}
         </span>
       )}

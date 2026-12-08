@@ -12,6 +12,7 @@ interface ReviewGridProps {
   searchQuery: string
   onSearchChange: (q: string) => void
   highlightedRowIndex: number | null
+  editedCount: number
   searchInputRef?: React.RefObject<HTMLInputElement | null>
   onUpdateMatch: (index: number, updates: Partial<MatchResult>) => void
   onRejectMatch: (index: number) => void
@@ -58,14 +59,8 @@ function formatFriendlyReason(reason: string | null | undefined, t: (en: string,
       'બેઝ ફાઇલમાં સમાન PF નં. — નીચેથી સાચો કર્મચારી પસંદ કરો'
     )
   }
-  if (upper.includes('EXACT_PF')) {
-    return t('Matched by identical PF account number', 'સમાન PF નંબરથી મેચ થયેલ')
-  }
   if (upper.includes('PF_MATCH_BUT_NAME_CONFLICT')) {
-    return t('PF No. matched, but employee name looks different — please check!', 'PF નંબર મેચ થયો પણ નામ અલગ લાગે છે — તપાસો!')
-  }
-  if (upper.includes('EXACT_NORMALIZED') || upper.includes('ALL_PARTS')) {
-    return t('Full name matches accurately', 'પૂરું નામ ચોક્કસ મેચ થાય છે')
+    return t('PF No. matched, but employee name looks different — please check', 'PF નંબર મેચ થયો પણ નામ અલગ લાગે છે — તપાસો')
   }
   if (upper.includes('FIRST_AND_SURNAME')) {
     return t('First & last name match (check middle name)', 'પ્રથમ અને અટક મેચ (વચલું નામ તપાસો)')
@@ -76,6 +71,7 @@ function formatFriendlyReason(reason: string | null | undefined, t: (en: string,
   if (upper.includes('UNMATCHED')) {
     return t('No matching employee found in Base Template', 'બેઝ ટેમ્પલેટમાં કોઈ મેચ મળ્યો નથી')
   }
+  // Omit redundant "Exact PF" / "Full name matches accurately" subtext under clear Matched rows
   return null
 }
 
@@ -88,35 +84,43 @@ function StatusBadge({
 }) {
   if (match.match_status === MatchStatus.FUZZY_REVIEW && match.confirmed) {
     return (
-      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800 border border-emerald-200 whitespace-nowrap">
-        <Check className="h-3.5 w-3.5" />
+      <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 whitespace-nowrap">
+        <span className="w-2 h-2 rounded-full bg-emerald-500" />
         {t('Verified by You', 'તમારા દ્વારા મંજૂર')}
       </span>
     )
   }
 
-  const config: Record<MatchStatus, { label: string; classes: string }> = {
-    [MatchStatus.EXACT_PF]: {
-      label: t('Matched (PF No.)', 'મેચ (PF નં.)'),
-      classes: 'bg-emerald-100 text-emerald-800 border-emerald-200',
-    },
-    [MatchStatus.FUZZY_HIGH]: {
-      label: t('Matched (Name)', 'મેચ (નામ)'),
-      classes: 'bg-blue-100 text-blue-800 border-blue-200',
-    },
-    [MatchStatus.FUZZY_REVIEW]: {
-      label: t('Needs Verification', 'ચકાસણી જરૂરી'),
-      classes: 'bg-amber-100 text-amber-800 border-amber-300',
-    },
-    [MatchStatus.UNMATCHED]: {
-      label: t('New Joiner / Excluded', 'નવા / બાકાત'),
-      classes: 'bg-rose-100 text-rose-800 border-rose-200',
-    },
+  if (match.match_status === MatchStatus.FUZZY_REVIEW) {
+    return (
+      <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-900 border border-amber-300 whitespace-nowrap">
+        {t('Needs Verification', 'ચકાસણી જરૂરી')}
+      </span>
+    )
   }
-  const { label, classes } = config[match.match_status]
+
+  if (match.match_status === MatchStatus.EXACT_PF) {
+    return (
+      <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700 whitespace-nowrap">
+        <span className="w-2 h-2 rounded-full bg-emerald-500" />
+        {t('Matched (PF No.)', 'મેચ (PF નં.)')}
+      </span>
+    )
+  }
+
+  if (match.match_status === MatchStatus.FUZZY_HIGH) {
+    return (
+      <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700 whitespace-nowrap">
+        <span className="w-2 h-2 rounded-full bg-indigo-500" />
+        {t('Matched (Name)', 'મેચ (નામ)')}
+      </span>
+    )
+  }
+
   return (
-    <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold border whitespace-nowrap ${classes}`}>
-      {label}
+    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-rose-700 whitespace-nowrap">
+      <span className="w-2 h-2 rounded-full bg-rose-500" />
+      {t('New Joiner / Excluded', 'નવા / બાકાત')}
     </span>
   )
 }
@@ -138,8 +142,8 @@ function ValueOriginBadge({
 }) {
   if (modified) {
     return (
-      <span className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-xs font-semibold bg-indigo-100 text-indigo-800 border border-indigo-200 whitespace-nowrap">
-        <Edit3 className="h-3 w-3" />
+      <span className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-700 whitespace-nowrap">
+        <Edit3 className="h-3.5 w-3.5" />
         {t('Edited Manually', 'જાતે સુધારેલ')}
       </span>
     )
@@ -150,12 +154,12 @@ function ValueOriginBadge({
   return (
     <span
       title={lang === 'en' ? reasoning || undefined : undefined}
-      className={`inline-flex items-center px-2 py-1 rounded-md text-xs font-semibold whitespace-nowrap border ${
+      className={`text-xs whitespace-nowrap ${
         isLow
-          ? 'bg-rose-50 text-rose-700 border-rose-200'
+          ? 'font-semibold text-rose-700'
           : isExtracted
-            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-            : 'bg-amber-50 text-amber-800 border-amber-200'
+            ? 'text-slate-500'
+            : 'font-medium text-amber-700'
       }`}
     >
       {isExtracted
@@ -173,6 +177,7 @@ export default function ReviewGrid({
   searchQuery,
   onSearchChange,
   highlightedRowIndex,
+  editedCount,
   searchInputRef,
   onUpdateMatch,
   onRejectMatch,
@@ -201,7 +206,6 @@ export default function ReviewGrid({
         _originalIndex: i,
         _modified: isRowModified(m, savedMatches[i]),
       }))
-      // UNMATCHED rows belong cleanly in UnmatchedList below (avoiding duplicate rows in table)
       .filter((m) => {
         if (m.match_status === MatchStatus.UNMATCHED) return false
         if (activeFilter === 'matched' && !m.confirmed) return false
@@ -229,7 +233,7 @@ export default function ReviewGrid({
 
   if (matches.length === 0) {
     return (
-      <div className="text-center py-12 text-slate-400 bg-white rounded-2xl border border-slate-200 mb-8">
+      <div className="text-center py-12 text-slate-400 bg-white rounded-xl border border-slate-200 mb-6">
         <p className="text-sm">
           {t('No employee records found in this session.', 'આ સેશનમાં કોઈ કર્મચારી ડેટા મળ્યો નથી.')}
         </p>
@@ -239,28 +243,20 @@ export default function ReviewGrid({
 
   return (
     <div className="mb-8">
-      {/* Toolbar: Heading, Unverified Helper, Search */}
-      <div className="mb-3 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
-        <div>
-          <h2 className="text-xl font-bold text-slate-900">
-            {t('Employee Match & Wage Table', 'કર્મચારી મેચ અને પગાર ટેબલ')}
-          </h2>
-          <p className="text-xs text-slate-500 mt-0.5">
-            {t(
-              'Check yellow rows if any, edit figures directly if needed, then save.',
-              'જો પીળી લાઇન હોય તો તપાસો, જરૂર હોય તો આંકડા સુધારો અને પછી સેવ કરો.'
-            )}
-          </p>
-        </div>
+      {/* Calm Compact Toolbar */}
+      <div className="mb-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+        <h2 className="text-lg font-bold text-slate-900">
+          {t('Employee Match & Wage Table', 'કર્મચારી મેચ અને પગાર ટેબલ')}
+        </h2>
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          {needsVerificationRows.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2">
+          {needsVerificationRows.length > 0 && activeFilter !== 'needs_attention' && (
             <button
               type="button"
               onClick={jumpToNextUnconfirmed}
-              className="inline-flex items-center gap-1.5 h-10 px-3 text-xs font-bold text-amber-900 bg-amber-100 border border-amber-300 rounded-xl hover:bg-amber-200 transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 h-9 px-3 text-xs font-semibold text-amber-800 bg-white border border-amber-300 rounded-lg hover:bg-amber-50 transition-colors cursor-pointer"
             >
-              <AlertTriangle className="h-3.5 w-3.5 text-amber-700" />
+              <AlertTriangle className="h-3.5 w-3.5 text-amber-600" />
               <span>
                 {t(
                   `${needsVerificationRows.length} Need Verification`,
@@ -271,16 +267,41 @@ export default function ReviewGrid({
             </button>
           )}
 
+          {editedCount > 0 && (
+            <button
+              type="button"
+              onClick={() => onFilterChange(activeFilter === 'edited' ? 'all' : 'edited')}
+              className={`inline-flex items-center gap-1 h-9 px-3 text-xs font-semibold rounded-lg border transition-colors cursor-pointer ${
+                activeFilter === 'edited'
+                  ? 'bg-indigo-50 text-indigo-800 border-indigo-300'
+                  : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+              }`}
+            >
+              {editedCount} {t('Edited', 'સુધારેલ')}
+            </button>
+          )}
+
+          {activeFilter !== 'all' && (
+            <button
+              type="button"
+              onClick={() => onFilterChange('all')}
+              className="inline-flex items-center gap-1.5 h-9 px-3 text-xs font-semibold text-indigo-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors cursor-pointer"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              {t('Show All Matched', 'બધા મેચ બતાવો')}
+            </button>
+          )}
+
           {/* Search box */}
-          <div className="relative flex-1 sm:w-64 sm:flex-none">
+          <div className="relative flex-1 sm:w-60 sm:flex-none">
             <Search className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               ref={searchInputRef}
               type="text"
               value={searchQuery}
               onChange={(e) => onSearchChange(e.target.value)}
-              placeholder={t('Search employee name or code…', 'નામ અથવા કોડ શોધો…')}
-              className="w-full h-10 pl-9 pr-8 text-sm bg-white border border-slate-300 rounded-xl focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 focus:outline-none"
+              placeholder={t('Search name or code…', 'નામ અથવા કોડ શોધો…')}
+              className="w-full h-9 pl-9 pr-8 text-sm bg-white border border-slate-300 rounded-lg focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 focus:outline-none"
             />
             {searchQuery && (
               <button
@@ -293,47 +314,36 @@ export default function ReviewGrid({
               </button>
             )}
           </div>
-
-          {activeFilter !== 'all' && (
-            <button
-              type="button"
-              onClick={() => onFilterChange('all')}
-              className="inline-flex items-center gap-1.5 h-10 px-3 text-xs font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200 rounded-xl hover:bg-indigo-100 transition-colors cursor-pointer"
-            >
-              <RotateCcw className="h-3.5 w-3.5" />
-              {t('Show All Matched', 'બધા મેચ બતાવો')}
-            </button>
-          )}
         </div>
       </div>
 
       {/* Table Container */}
-      <div className="overflow-x-auto rounded-2xl border border-slate-200 shadow-xs bg-white">
+      <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
         <table className="min-w-full text-sm border-collapse">
           <thead>
-            <tr className="bg-slate-100 border-b border-slate-200 text-left">
-              <th className="sticky left-0 z-20 bg-slate-100 px-3.5 py-3.5 font-bold text-slate-700 text-xs uppercase tracking-wider min-w-[240px] w-[245px] shadow-[2px_0_6px_-2px_rgba(15,23,42,0.10)]">
-                {t('Employee (# / Code / Name)', 'કર્મચારી (ક્રમ / કોડ / નામ)')}
+            <tr className="bg-slate-50 border-b border-slate-200 text-left">
+              <th className="sticky left-0 z-20 bg-slate-50 px-3.5 py-3 font-bold text-slate-600 text-xs uppercase tracking-wider min-w-[240px] w-[245px] shadow-[2px_0_5px_-2px_rgba(15,23,42,0.08)]">
+                {t('Employee', 'કર્મચારી')}
               </th>
-              <th className="px-3 py-3.5 font-bold text-slate-700 text-xs uppercase tracking-wider whitespace-nowrap">
+              <th className="px-3 py-3 font-bold text-slate-600 text-xs uppercase tracking-wider whitespace-nowrap">
                 {t('Match Status', 'મેચ સ્થિતિ')}
               </th>
-              <th className="px-2.5 py-3.5 font-bold text-slate-700 text-xs uppercase tracking-wider w-24 whitespace-nowrap">
+              <th className="px-2.5 py-3 font-bold text-slate-600 text-xs uppercase tracking-wider w-24 whitespace-nowrap">
                 Pay Days
               </th>
-              <th className="px-2.5 py-3.5 font-bold text-slate-700 text-xs uppercase tracking-wider w-28 whitespace-nowrap">
+              <th className="px-2.5 py-3 font-bold text-slate-600 text-xs uppercase tracking-wider w-28 whitespace-nowrap">
                 PF Wage
               </th>
-              <th className="px-2.5 py-3.5 font-bold text-slate-700 text-xs uppercase tracking-wider whitespace-nowrap">
-                {t('Data Source', 'ડેટા સ્ત્રોત')}
+              <th className="px-2.5 py-3 font-bold text-slate-600 text-xs uppercase tracking-wider whitespace-nowrap">
+                {t('Source', 'સ્ત્રોત')}
               </th>
-              <th className="px-2.5 py-3.5 font-bold text-slate-700 text-xs uppercase tracking-wider w-28 whitespace-nowrap">
+              <th className="px-2.5 py-3 font-bold text-slate-600 text-xs uppercase tracking-wider w-28 whitespace-nowrap">
                 ESI Wage
               </th>
-              <th className="px-2.5 py-3.5 font-bold text-slate-700 text-xs uppercase tracking-wider w-28 whitespace-nowrap">
+              <th className="px-2.5 py-3 font-bold text-slate-600 text-xs uppercase tracking-wider w-28 whitespace-nowrap">
                 {t('Gross Wage', 'ગ્રોસ પગાર')}
               </th>
-              <th className="px-3 py-3.5 font-bold text-slate-700 text-xs uppercase tracking-wider text-center min-w-[165px] whitespace-nowrap">
+              <th className="px-3 py-3 font-bold text-slate-600 text-xs uppercase tracking-wider text-center min-w-[165px] whitespace-nowrap">
                 {t('Action', 'કાર્યવાહી')}
               </th>
             </tr>
@@ -357,8 +367,10 @@ export default function ReviewGrid({
                 const isReview = match.match_status === MatchStatus.FUZZY_REVIEW
                 const isModified = match._modified
                 const friendlyNote = formatFriendlyReason(match.match_reason, t)
+                const showClientName =
+                  match.extracted.raw_name.trim().toUpperCase() !==
+                  (match.base_name || '').trim().toUpperCase()
 
-                // Inline cell boundary checks
                 const badDays =
                   match.pay_days != null && (match.pay_days < 0 || match.pay_days > 31)
                 const badPfVsGross =
@@ -373,12 +385,10 @@ export default function ReviewGrid({
                 const rowBg = isHighlighted
                   ? 'bg-indigo-50'
                   : isReview && !match.confirmed
-                    ? 'bg-amber-50'
+                    ? 'bg-amber-50/70'
                     : isModified
-                      ? 'bg-sky-50/70'
-                      : displayIdx % 2 === 0
-                        ? 'bg-white'
-                        : 'bg-slate-50'
+                      ? 'bg-sky-50/40'
+                      : 'bg-white'
 
                 const stickyBg = isHighlighted
                   ? 'bg-indigo-50'
@@ -386,9 +396,7 @@ export default function ReviewGrid({
                     ? 'bg-amber-50'
                     : isModified
                       ? 'bg-sky-50'
-                      : displayIdx % 2 === 0
-                        ? 'bg-white'
-                        : 'bg-slate-50'
+                      : 'bg-white'
 
                 const hasCandidates = Boolean(match.candidate_matches && match.candidate_matches.length > 1)
                 const distinctCategories = hasCandidates
@@ -403,33 +411,30 @@ export default function ReviewGrid({
                           rowRefs.current[match.base_row_index] = el
                         }
                       }}
-                      className={`${rowBg} hover:bg-indigo-50/50 transition-colors ${
+                      className={`${rowBg} hover:bg-slate-50 transition-colors ${
                         isHighlighted ? 'ring-2 ring-inset ring-indigo-500' : ''
                       }`}
                     >
-                      {/* Unified Sticky Employee Identification Cell */}
+                      {/* Unified Sticky Employee Cell (plain # & Code, no extra badge boxes) */}
                       <td
-                        className={`sticky left-0 z-10 ${stickyBg} px-3.5 py-3 shadow-[2px_0_6px_-2px_rgba(15,23,42,0.10)] min-w-[240px] w-[245px]`}
+                        className={`sticky left-0 z-10 ${stickyBg} px-3.5 py-3 shadow-[2px_0_5px_-2px_rgba(15,23,42,0.08)] min-w-[240px] w-[245px]`}
                       >
-                        <div className="flex items-center gap-2 mb-1">
-                          <span className="text-[11px] font-bold text-slate-500 tabular-nums">
-                            #{displayIdx + 1}
-                          </span>
-                          <span className="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 font-mono text-[11px] font-semibold text-slate-700">
-                            {match.base_code ?? '—'}
-                          </span>
+                        <div className="text-xs font-mono text-slate-500 mb-0.5">
+                          #{displayIdx + 1} &bull; {match.base_code ?? '—'}
                         </div>
                         <div className="font-bold text-slate-900 text-sm leading-snug">
                           {match.base_name ?? '—'}
                         </div>
-                        <div className="text-xs text-slate-600 mt-0.5">
-                          <span className="text-slate-400">{t('Client:', 'ક્લાયન્ટ:')}</span>{' '}
-                          <span className="font-medium text-slate-700">
-                            {match.extracted.raw_name}
-                          </span>
-                        </div>
+                        {showClientName && (
+                          <div className="text-xs text-slate-600 mt-0.5">
+                            <span className="text-slate-400">{t('Client:', 'ક્લાયન્ટ:')}</span>{' '}
+                            <span className="font-medium text-slate-700">
+                              {match.extracted.raw_name}
+                            </span>
+                          </div>
+                        )}
                         {friendlyNote && (
-                          <div className="text-[11px] text-slate-500 mt-1 flex items-center gap-1">
+                          <div className="text-[11px] text-amber-800 mt-1 flex items-center gap-1">
                             {isReview && !match.confirmed && (
                               <AlertTriangle className="h-3 w-3 text-amber-600 shrink-0" />
                             )}
@@ -442,7 +447,7 @@ export default function ReviewGrid({
                       <td className="px-3 py-3 align-middle">
                         <StatusBadge match={match} t={t} />
                         {match.extracted.pf_no && (
-                          <div className="text-[11px] text-slate-500 font-mono mt-1">
+                          <div className="text-[11px] text-slate-500 font-mono mt-0.5">
                             PF: {match.extracted.pf_no}
                           </div>
                         )}
@@ -551,12 +556,11 @@ export default function ReviewGrid({
                         />
                       </td>
 
-                      {/* Action Column */}
+                      {/* Action Column (Confirm = primary green, Not a Match = quiet secondary outline) */}
                       <td className="px-3 py-3 text-center">
                         {match.confirmed ? (
                           <div className="flex items-center justify-center gap-2">
-                            <span className="inline-flex items-center gap-1 text-emerald-700 text-xs font-bold">
-                              <Check className="h-4 w-4" />
+                            <span className="text-xs font-medium text-slate-500">
                               {t('Included', 'સામેલ')}
                             </span>
                             {isReview && (
@@ -582,7 +586,7 @@ export default function ReviewGrid({
                             <button
                               type="button"
                               onClick={() => onRejectMatch(idx)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-rose-600 text-white text-xs font-semibold rounded-lg hover:bg-rose-700 transition-colors cursor-pointer"
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-white text-slate-700 border border-slate-300 text-xs font-medium rounded-lg hover:border-rose-300 hover:text-rose-700 hover:bg-rose-50 transition-colors cursor-pointer"
                             >
                               <X className="h-3.5 w-3.5" />
                               {t('Not a Match', 'મેચ નથી')}
@@ -592,12 +596,12 @@ export default function ReviewGrid({
                       </td>
                     </tr>
 
-                    {/* Spacious Full-Width Candidate Selection Strip */}
+                    {/* Calm Horizontal Candidate Strip (flat left accent bar, no nested pills) */}
                     {hasCandidates && match.candidate_matches && (
                       <tr className={rowBg}>
-                        <td colSpan={8} className="px-4 pb-3.5 pt-0">
-                          <div className="bg-white/95 border border-amber-200 rounded-xl px-4 py-2.5 flex flex-wrap items-center gap-3 shadow-2xs">
-                            <span className="text-xs font-bold text-amber-950 shrink-0">
+                        <td colSpan={8} className="px-4 pb-3 pt-0">
+                          <div className="border-l-2 border-amber-400 pl-3.5 py-1 flex flex-wrap items-center gap-3">
+                            <span className="text-xs font-bold text-slate-800 shrink-0">
                               {t('Choose correct employee:', 'સાચો કર્મચારી પસંદ કરો:')}
                             </span>
 
@@ -623,13 +627,12 @@ export default function ReviewGrid({
                                         base_name: cand.base_name,
                                       })
                                     }
-                                    className={`inline-flex items-center gap-2.5 px-3.5 py-2 rounded-lg border text-xs transition-all ${
+                                    className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border text-xs transition-all ${
                                       isSelected
-                                        ? 'bg-indigo-50 border-indigo-500 text-indigo-950 ring-1 ring-indigo-300 font-semibold'
-                                        : 'bg-slate-50/70 border-slate-200 text-slate-700 hover:border-indigo-300 hover:bg-white'
+                                        ? 'bg-white border-indigo-500 text-slate-900 ring-1 ring-indigo-300 font-semibold'
+                                        : 'bg-white/80 border-slate-200 text-slate-700 hover:border-indigo-300'
                                     } ${match.confirmed ? 'opacity-75 cursor-default' : 'cursor-pointer'}`}
                                   >
-                                    {/* Clean Radio Dot */}
                                     <span
                                       className={`w-4 h-4 rounded-full flex items-center justify-center border shrink-0 ${
                                         isSelected
@@ -642,38 +645,36 @@ export default function ReviewGrid({
                                       )}
                                     </span>
 
-                                    {/* Primary Identifying Details Only (no empty field clutter) */}
-                                    <span className="flex items-center gap-2 flex-wrap">
+                                    <span className="flex items-center gap-1.5 flex-wrap">
                                       <span className="font-bold text-slate-900">
                                         {t('Code', 'કોડ')} {cand.base_code}
                                       </span>
                                       {cand.pf_no && (
                                         <span className="text-slate-600">
-                                          • PF: <span className="font-mono font-medium">{cand.pf_no}</span>
+                                          &bull; PF: <span className="font-mono">{cand.pf_no}</span>
                                         </span>
                                       )}
                                       {cand.esi_no && (
                                         <span className="text-slate-600">
-                                          • ESI: <span className="font-mono font-medium">{cand.esi_no}</span>
+                                          &bull; ESI: <span className="font-mono">{cand.esi_no}</span>
                                         </span>
                                       )}
                                       {distinctCategories && cand.category && (
-                                        <span className="text-slate-600">• {cand.category}</span>
+                                        <span className="text-slate-600">&bull; {cand.category}</span>
                                       )}
                                       <span
-                                        className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${
-                                          cand.is_newest
-                                            ? 'bg-emerald-100 text-emerald-800'
-                                            : 'bg-slate-200/80 text-slate-600'
+                                        className={`font-medium ${
+                                          cand.is_newest ? 'text-emerald-700' : 'text-slate-500'
                                         }`}
                                       >
+                                        &bull;{' '}
                                         {cand.is_newest
-                                          ? t(`Latest • Row ${cand.base_row_index + 3}`, `નવું • લાઇન ${cand.base_row_index + 3}`)
-                                          : t(`Earlier • Row ${cand.base_row_index + 3}`, `જૂનું • લાઇન ${cand.base_row_index + 3}`)}
+                                          ? t(`Latest (Row ${cand.base_row_index + 3})`, `નવું (લાઇન ${cand.base_row_index + 3})`)
+                                          : t(`Earlier (Row ${cand.base_row_index + 3})`, `જૂનું (લાઇન ${cand.base_row_index + 3})`)}
                                       </span>
                                       {usedElsewhere && (
-                                        <span className="text-[11px] text-amber-800 font-semibold">
-                                          ({t('Used on another row', 'અન્ય લાઇનમાં પસંદ')})
+                                        <span className="text-amber-700 font-semibold">
+                                          ({t('Used elsewhere', 'બીજે પસંદ')})
                                         </span>
                                       )}
                                     </span>

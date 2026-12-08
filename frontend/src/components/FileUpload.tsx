@@ -10,7 +10,6 @@ import {
   RefreshCw,
   Trash2,
   AlertCircle,
-  Circle,
   ShieldCheck,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
@@ -183,19 +182,19 @@ export default function FileUpload() {
 
   return (
     <div className="w-full max-w-4xl mx-auto">
-      {/* Two Upload Boxes */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
+      {/* Two Upload Boxes (flat single container, no nested cards or extra pills) */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-5 mb-5">
         {/* Slot 1: Base Template */}
         <div
           onDragOver={(e) => handleDrag(e, setBaseDragActive)}
           onDragEnter={(e) => handleDrag(e, setBaseDragActive)}
           onDragLeave={(e) => handleDrag(e, setBaseDragActive)}
           onDrop={handleBaseDrop}
-          className={`flex flex-col justify-between p-6 border-2 rounded-2xl transition-all ${
+          className={`flex flex-col justify-between p-5 border rounded-xl transition-colors ${
             baseDragActive
               ? 'border-indigo-500 bg-indigo-50 border-dashed'
               : baseFile
-                ? 'border-emerald-300 bg-emerald-50/40'
+                ? 'border-emerald-300 bg-emerald-50/30'
                 : 'border-dashed border-slate-300 bg-white hover:border-indigo-400'
           }`}
         >
@@ -207,57 +206,45 @@ export default function FileUpload() {
             className="hidden"
           />
 
-          <div>
-            <div className="flex items-start justify-between gap-2 mb-3">
-              <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-indigo-100 text-indigo-800">
-                {t('File 1 (Required)', 'ફાઇલ ૧ (જરૂરી)')}
-              </span>
-              {baseFile ? (
-                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800 border border-emerald-200">
-                  <CheckCircle2 className="h-3.5 w-3.5" />
-                  {t('Uploaded', 'અપલોડ થયેલ')}
-                </span>
-              ) : (
-                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-600">
-                  <Circle className="h-3 w-3" />
-                  {t('Waiting for file', 'ફાઇલ બાકી')}
+          <div className="mb-4">
+            <div className="flex items-center justify-between gap-2 mb-1">
+              <h2 className="text-base font-bold text-slate-900">
+                {t('1. Base Software Template', '૧. બેઝ સોફ્ટવેર ટેમ્પલેટ')}
+              </h2>
+              {baseFile && (
+                <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700">
+                  <CheckCircle2 className="h-4 w-4" />
+                  {t('Uploaded', 'અપલોડ')}
                 </span>
               )}
             </div>
-
-            <h2 className="text-lg font-bold text-slate-900 mb-1">
-              {t('Base Software Template', 'બેઝ સોફ્ટવેર ટેમ્પલેટ')}
-            </h2>
-            <p className="text-sm text-slate-600 mb-4 leading-snug">
+            <p className="text-xs text-slate-500 leading-relaxed">
               {t(
-                'Exported attendance & master sheet from your software (output file will match this format).',
+                'Exported attendance & master sheet from your software (final Excel uses this format).',
                 'તમારા પગાર સોફ્ટવેરમાંથી મળેલી બેઝ શીટ (ફાઇનલ આઉટપુટ આ જ ફોર્મેટમાં બનશે).'
               )}
             </p>
           </div>
 
           {baseFile ? (
-            <div className="bg-white border border-emerald-200 rounded-xl p-4 shadow-xs">
-              <div className="flex items-start gap-3">
-                <FileSpreadsheet className="h-7 w-7 text-emerald-600 shrink-0 mt-0.5" />
+            <div className="pt-3 border-t border-emerald-200/70">
+              <div className="flex items-start gap-2.5">
+                <FileSpreadsheet className="h-6 w-6 text-emerald-600 shrink-0 mt-0.5" />
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-semibold text-slate-900 truncate" title={baseFile.name}>
                     {baseFile.name}
                   </p>
-                  <div className="flex items-center gap-2 mt-1 text-xs text-slate-500">
-                    <span className="px-1.5 py-0.5 bg-slate-100 rounded font-semibold text-slate-700">
-                      {getFileExt(baseFile.name)}
-                    </span>
-                    <span>{formatFileSize(baseFile.size)}</span>
-                  </div>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    {getFileExt(baseFile.name)} &bull; {formatFileSize(baseFile.size)}
+                  </p>
                 </div>
               </div>
-              <div className="flex items-center gap-2 mt-3 pt-3 border-t border-slate-100">
+              <div className="flex items-center gap-4 mt-3">
                 <button
                   type="button"
                   disabled={loading}
                   onClick={() => baseInputRef.current?.click()}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 rounded-lg border border-indigo-200 transition-colors disabled:opacity-50"
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-700 hover:text-indigo-900 hover:underline disabled:opacity-50 cursor-pointer"
                 >
                   <RefreshCw className="h-3.5 w-3.5" />
                   {t('Replace File', 'ફાઇલ બદલો')}
@@ -266,7 +253,7 @@ export default function FileUpload() {
                   type="button"
                   disabled={loading}
                   onClick={removeBaseFile}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 rounded-lg border border-rose-200 transition-colors disabled:opacity-50"
+                  className="inline-flex items-center gap-1 text-xs font-medium text-slate-500 hover:text-rose-700 hover:underline disabled:opacity-50 cursor-pointer"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                   {t('Remove', 'દૂર કરો')}
@@ -277,14 +264,14 @@ export default function FileUpload() {
             <button
               type="button"
               onClick={() => baseInputRef.current?.click()}
-              className="w-full py-6 px-4 rounded-xl bg-slate-50 hover:bg-indigo-50/70 border border-slate-200 hover:border-indigo-300 flex flex-col items-center justify-center text-center transition-colors cursor-pointer"
+              className="w-full py-5 px-4 rounded-lg bg-slate-50 hover:bg-indigo-50/70 flex flex-col items-center justify-center text-center transition-colors cursor-pointer"
             >
-              <FileSpreadsheet className="h-9 w-9 text-indigo-500 mb-2" />
+              <FileSpreadsheet className="h-8 w-8 text-indigo-600 mb-1.5" />
               <span className="text-sm font-semibold text-indigo-700">
-                {t('Click to Choose Base File', 'બેઝ ફાઇલ પસંદ કરવા ક્લિક કરો')}
+                {t('Choose Base File (.xlsx / .xls)', 'બેઝ ફાઇલ પસંદ કરો (.xlsx / .xls)')}
               </span>
-              <span className="text-xs text-slate-500 mt-1">
-                {t('Supports .xlsx or .xls (or drag & drop here)', 'ફક્ત .xlsx અથવા .xls ફાઇલ (અહીં ડ્રોપ પણ કરી શકો)')}
+              <span className="text-xs text-slate-500 mt-0.5">
+                {t('or drag and drop here', 'અથવા અહીં ડ્રોપ કરો')}
               </span>
             </button>
           )}
@@ -296,11 +283,11 @@ export default function FileUpload() {
           onDragEnter={(e) => handleDrag(e, setClientDragActive)}
           onDragLeave={(e) => handleDrag(e, setClientDragActive)}
           onDrop={handleClientDrop}
-          className={`flex flex-col justify-between p-6 border-2 rounded-2xl transition-all ${
+          className={`flex flex-col justify-between p-5 border rounded-xl transition-colors ${
             clientDragActive
               ? 'border-indigo-500 bg-indigo-50 border-dashed'
               : clientFile
-                ? 'border-emerald-300 bg-emerald-50/40'
+                ? 'border-emerald-300 bg-emerald-50/30'
                 : 'border-dashed border-slate-300 bg-white hover:border-indigo-400'
           }`}
         >
@@ -312,57 +299,45 @@ export default function FileUpload() {
             className="hidden"
           />
 
-          <div>
-            <div className="flex items-start justify-between gap-2 mb-3">
-              <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-indigo-100 text-indigo-800">
-                {t('File 2 (Required)', 'ફાઇલ ૨ (જરૂરી)')}
-              </span>
-              {clientFile ? (
-                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800 border border-emerald-200">
-                  <CheckCircle2 className="h-3.5 w-3.5" />
-                  {t('Uploaded', 'અપલોડ થયેલ')}
-                </span>
-              ) : (
-                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-600">
-                  <Circle className="h-3 w-3" />
-                  {t('Waiting for file', 'ફાઇલ બાકી')}
+          <div className="mb-4">
+            <div className="flex items-center justify-between gap-2 mb-1">
+              <h2 className="text-base font-bold text-slate-900">
+                {t('2. Client Monthly Payroll File', '૨. ક્લાયન્ટની માસિક પગાર ફાઇલ')}
+              </h2>
+              {clientFile && (
+                <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700">
+                  <CheckCircle2 className="h-4 w-4" />
+                  {t('Uploaded', 'અપલોડ')}
                 </span>
               )}
             </div>
-
-            <h2 className="text-lg font-bold text-slate-900 mb-1">
-              {t('Client Monthly Payroll File', 'ક્લાયન્ટની માસિક પગાર ફાઇલ')}
-            </h2>
-            <p className="text-sm text-slate-600 mb-4 leading-snug">
+            <p className="text-xs text-slate-500 leading-relaxed">
               {t(
-                'Monthly salary, pay days, PF Wage & ESIC Wage register sent by the client.',
+                'Monthly salary, pay days, PF Wage & ESIC Wage register received from the client.',
                 'ક્લાયન્ટ તરફથી મળેલી મહિનાની પગાર, દિવસ, PF Wage અને ESIC શીટ.'
               )}
             </p>
           </div>
 
           {clientFile ? (
-            <div className="bg-white border border-emerald-200 rounded-xl p-4 shadow-xs">
-              <div className="flex items-start gap-3">
-                <FileText className="h-7 w-7 text-emerald-600 shrink-0 mt-0.5" />
+            <div className="pt-3 border-t border-emerald-200/70">
+              <div className="flex items-start gap-2.5">
+                <FileText className="h-6 w-6 text-emerald-600 shrink-0 mt-0.5" />
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-semibold text-slate-900 truncate" title={clientFile.name}>
                     {clientFile.name}
                   </p>
-                  <div className="flex items-center gap-2 mt-1 text-xs text-slate-500">
-                    <span className="px-1.5 py-0.5 bg-slate-100 rounded font-semibold text-slate-700">
-                      {getFileExt(clientFile.name)}
-                    </span>
-                    <span>{formatFileSize(clientFile.size)}</span>
-                  </div>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    {getFileExt(clientFile.name)} &bull; {formatFileSize(clientFile.size)}
+                  </p>
                 </div>
               </div>
-              <div className="flex items-center gap-2 mt-3 pt-3 border-t border-slate-100">
+              <div className="flex items-center gap-4 mt-3">
                 <button
                   type="button"
                   disabled={loading}
                   onClick={() => clientInputRef.current?.click()}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 rounded-lg border border-indigo-200 transition-colors disabled:opacity-50"
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-700 hover:text-indigo-900 hover:underline disabled:opacity-50 cursor-pointer"
                 >
                   <RefreshCw className="h-3.5 w-3.5" />
                   {t('Replace File', 'ફાઇલ બદલો')}
@@ -371,7 +346,7 @@ export default function FileUpload() {
                   type="button"
                   disabled={loading}
                   onClick={removeClientFile}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 rounded-lg border border-rose-200 transition-colors disabled:opacity-50"
+                  className="inline-flex items-center gap-1 text-xs font-medium text-slate-500 hover:text-rose-700 hover:underline disabled:opacity-50 cursor-pointer"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                   {t('Remove', 'દૂર કરો')}
@@ -382,28 +357,28 @@ export default function FileUpload() {
             <button
               type="button"
               onClick={() => clientInputRef.current?.click()}
-              className="w-full py-6 px-4 rounded-xl bg-slate-50 hover:bg-indigo-50/70 border border-slate-200 hover:border-indigo-300 flex flex-col items-center justify-center text-center transition-colors cursor-pointer"
+              className="w-full py-5 px-4 rounded-lg bg-slate-50 hover:bg-indigo-50/70 flex flex-col items-center justify-center text-center transition-colors cursor-pointer"
             >
-              <FileText className="h-9 w-9 text-indigo-500 mb-2" />
+              <FileText className="h-8 w-8 text-indigo-600 mb-1.5" />
               <span className="text-sm font-semibold text-indigo-700">
-                {t('Click to Choose Client File', 'ક્લાયન્ટ ફાઇલ પસંદ કરવા ક્લિક કરો')}
+                {t('Choose Client File (.xlsx / .csv / .pdf)', 'ક્લાયન્ટ ફાઇલ પસંદ કરો (.xlsx / .csv / .pdf)')}
               </span>
-              <span className="text-xs text-slate-500 mt-1">
-                {t('Supports .xlsx, .xls, .csv, or .pdf', '.xlsx, .xls, .csv અથવા .pdf ફાઇલ માન્ય છે')}
+              <span className="text-xs text-slate-500 mt-0.5">
+                {t('or drag and drop here', 'અથવા અહીં ડ્રોપ કરો')}
               </span>
             </button>
           )}
         </div>
       </div>
 
-      {/* Client Selector */}
+      {/* Client Selector (clean compact row) */}
       {clients.length > 0 ? (
-        <div className="mb-6 bg-white border border-slate-200 rounded-xl p-4">
+        <div className="mb-5 bg-white border border-slate-200 rounded-xl p-4">
           <div className="flex items-center justify-between gap-2 mb-1.5">
             <label className="block text-sm font-semibold text-slate-800">
               {t('Client PF / ESI Rate Profile (Optional)', 'ક્લાયન્ટ PF / ESI દર (વૈકલ્પિક)')}
             </label>
-            <Link to="/settings" className="text-xs font-semibold text-indigo-600 hover:underline">
+            <Link to="/settings" className="text-xs font-medium text-indigo-600 hover:underline">
               {t('Manage client rates', 'દર સેટિંગ્સ')}
             </Link>
           </div>
@@ -430,61 +405,46 @@ export default function FileUpload() {
           </div>
         </div>
       ) : (
-        <div className="mb-6 text-xs text-slate-500 flex items-center justify-between bg-white border border-slate-200 rounded-xl px-4 py-2.5">
+        <div className="mb-5 text-xs text-slate-500 flex items-center justify-between px-1">
           <span>
             {t('Using standard statutory rates (PF 12% / ESI 0.75%).', 'નિયમિત સરકારી દર (PF 12% / ESI 0.75%) લાગુ થશે.')}
           </span>
-          <Link to="/settings" className="font-semibold text-indigo-600 hover:underline">
+          <Link to="/settings" className="font-medium text-indigo-600 hover:underline">
             {t('Add client rates in Settings', 'સેટિંગ્સમાં કંપની દર ઉમેરો')}
           </Link>
         </div>
       )}
 
-      {/* Upload Readiness Confirmation Banner */}
+      {/* Quiet 1-Line Readiness Prompt (replaces boxed checklist banner) */}
       <div
-        className={`mb-5 px-4 py-3.5 rounded-xl border flex flex-wrap items-center justify-between gap-3 text-sm ${
-          bothUploaded
-            ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
-            : 'bg-slate-100 border-slate-200 text-slate-700'
+        className={`mb-3 flex items-center justify-center gap-2 text-sm font-medium ${
+          bothUploaded ? 'text-emerald-700' : 'text-slate-600'
         }`}
       >
-        <div className="flex items-center gap-2.5 font-medium">
-          {bothUploaded ? (
-            <>
-              <CheckCircle2 className="h-5 w-5 text-emerald-600 shrink-0" />
-              <span>
-                {t(
-                  'Both required files are uploaded and ready to match.',
-                  'બંને જરૂરી ફાઇલો અપલોડ થઈ ગઈ છે. હવે મેચિંગ શરૂ કરવા તૈયાર છે.'
-                )}
-              </span>
-            </>
-          ) : (
-            <>
-              <AlertCircle className="h-5 w-5 text-slate-500 shrink-0" />
-              <span>
-                {!baseFile && !clientFile
-                  ? t('Please upload both files above to continue.', 'આગળ વધવા માટે ઉપરની બંને ફાઇલો અપલોડ કરો.')
-                  : !baseFile
-                    ? t('Almost ready — upload the Base Software Template (File 1).', 'લગભગ તૈયાર — હવે બેઝ સોફ્ટવેર ટેમ્પલેટ (ફાઇલ ૧) અપલોડ કરો.')
-                    : t('Almost ready — upload the Client Monthly Payroll File (File 2).', 'લગભગ તૈયાર — હવે ક્લાયન્ટની માસિક પગાર ફાઇલ (ફાઇલ ૨) અપલોડ કરો.')}
-              </span>
-            </>
-          )}
-        </div>
-        <div className="flex items-center gap-3 text-xs font-semibold">
-          <span className={baseFile ? 'text-emerald-700' : 'text-slate-500'}>
-            {baseFile ? '✓' : '○'} {t('Base Template', 'બેઝ ફાઇલ')}
+        {bothUploaded ? (
+          <>
+            <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
+            <span>
+              {t(
+                'Both required files uploaded — ready to match employees.',
+                'બંને જરૂરી ફાઇલો અપલોડ થઈ ગઈ છે — હવે મેચિંગ શરૂ કરવા તૈયાર છે.'
+              )}
+            </span>
+          </>
+        ) : (
+          <span>
+            {!baseFile && !clientFile
+              ? t('Upload both files above to continue.', 'આગળ વધવા માટે ઉપરની બંને ફાઇલો અપલોડ કરો.')
+              : !baseFile
+                ? t('Now upload File 1: Base Software Template.', 'હવે ફાઇલ ૧ (બેઝ સોફ્ટવેર ટેમ્પલેટ) અપલોડ કરો.')
+                : t('Now upload File 2: Client Monthly Payroll File.', 'હવે ફાઇલ ૨ (ક્લાયન્ટ પગાર ફાઇલ) અપલોડ કરો.')}
           </span>
-          <span className={clientFile ? 'text-emerald-700' : 'text-slate-500'}>
-            {clientFile ? '✓' : '○'} {t('Client File', 'ક્લાયન્ટ ફાઇલ')}
-          </span>
-        </div>
+        )}
       </div>
 
       {/* Actionable Error Alert */}
       {hasSubmitError && (
-        <div className="mb-5 p-4 rounded-xl bg-rose-50 border border-rose-200 flex items-start gap-3 text-sm text-rose-800">
+        <div className="mb-4 p-4 rounded-xl bg-rose-50 border border-rose-200 flex items-start gap-3 text-sm text-rose-800">
           <AlertCircle className="h-5 w-5 text-rose-600 shrink-0 mt-0.5" />
           <div>
             <p className="font-bold">{t('Unable to start processing', 'પ્રોસેસિંગ શરૂ થઈ શક્યું નહીં')}</p>

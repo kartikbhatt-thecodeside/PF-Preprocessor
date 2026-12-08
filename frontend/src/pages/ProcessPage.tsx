@@ -98,9 +98,10 @@ export default function ProcessPage() {
 
   const [hideGuide, setHideGuide] = useState<boolean>(() => {
     try {
-      return localStorage.getItem(HELP_STORAGE_KEY) === '1'
+      const saved = localStorage.getItem(HELP_STORAGE_KEY)
+      return saved === null ? true : saved === '1'
     } catch {
-      return false
+      return true
     }
   })
 
@@ -510,42 +511,43 @@ export default function ProcessPage() {
   return (
     <div className="pb-28">
       {/* Compact Header + Save Status */}
-      <div className="mb-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+      <div className="mb-3 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5">
         <div>
-          <h1 className="text-2xl font-extrabold text-slate-900">
+          <h1 className="text-xl font-extrabold text-slate-900">
             {t('Review Matched Payroll & Totals', 'મેચ થયેલ પગાર અને સરવાળાની સમીક્ષા')}
           </h1>
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500 mt-1">
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-slate-500 mt-0.5">
             {summary.payroll_period && (
-              <span className="font-semibold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded">
-                {summary.payroll_period}
-              </span>
+              <span className="font-semibold text-slate-700">{summary.payroll_period}</span>
+            )}
+            {summary.payroll_period && summary.base_file_name && (
+              <span className="text-slate-300">•</span>
             )}
             {summary.base_file_name && (
               <span>
-                {t('Output File:', 'આઉટપુટ ફાઇલ:')}{' '}
-                <strong className="text-slate-700">{summary.base_file_name}</strong>
+                {t('Output:', 'આઉટપુટ:')}{' '}
+                <strong className="font-medium text-slate-700">{summary.base_file_name}</strong>
               </span>
             )}
           </div>
         </div>
 
         {/* Save Status Indicator */}
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-3 text-xs">
           {hasUnsavedChanges ? (
-            <div className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-amber-50 border border-amber-300 text-xs font-bold text-amber-900">
-              <span className="h-2.5 w-2.5 rounded-full bg-amber-500 animate-pulse" />
+            <span className="inline-flex items-center gap-1.5 font-semibold text-amber-800">
+              <span className="h-2 w-2 rounded-full bg-amber-500 animate-pulse" />
               {t(`${editedCount} unsaved edit(s)`, `${editedCount} ફેરફાર સેવ બાકી`)}
-            </div>
+            </span>
           ) : (
-            <div className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-800">
-              <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+            <span className="inline-flex items-center gap-1.5 font-medium text-slate-600">
+              <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
               <span>
                 {formattedSavedTime
-                  ? t(`All changes saved • ${formattedSavedTime}`, `બધા ફેરફારો સેવ • ${formattedSavedTime}`)
+                  ? t(`All saved • ${formattedSavedTime}`, `સેવ છે • ${formattedSavedTime}`)
                   : t('All changes saved', 'બધા ફેરફારો સેવ છે')}
               </span>
-            </div>
+            </span>
           )}
 
           {hideGuide && (
@@ -554,12 +556,12 @@ export default function ProcessPage() {
               onClick={() => {
                 setHideGuide(false)
                 try {
-                  localStorage.removeItem(HELP_STORAGE_KEY)
+                  localStorage.setItem(HELP_STORAGE_KEY, '0')
                 } catch {
                   // ignore
                 }
               }}
-              className="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl text-xs font-semibold text-indigo-700 bg-white border border-slate-200 hover:bg-indigo-50 cursor-pointer"
+              className="inline-flex items-center gap-1 text-xs font-medium text-indigo-700 hover:text-indigo-900 hover:underline cursor-pointer"
             >
               <HelpCircle className="h-3.5 w-3.5" />
               {t('Steps Help', 'મદદ')}
@@ -606,7 +608,6 @@ export default function ProcessPage() {
         activeFilter={activeFilter}
         onFilterChange={setActiveFilter}
         onJumpToUnmatched={handleJumpToUnmatched}
-        editedCount={editedCount}
       />
 
       {/* Sticky-Column Review Table */}
@@ -618,6 +619,7 @@ export default function ProcessPage() {
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
         highlightedRowIndex={highlightedRowIndex}
+        editedCount={editedCount}
         searchInputRef={searchInputRef}
         onUpdateMatch={handleUpdateMatch}
         onRejectMatch={handleRejectMatch}
@@ -656,15 +658,9 @@ export default function ProcessPage() {
               onClick={() => handleRunAudit(true, true)}
               disabled={auditing}
               className={`inline-flex items-center gap-2 h-11 px-4 text-sm font-semibold rounded-xl border transition-all cursor-pointer ${
-                hasUnsavedChanges
-                  ? 'bg-slate-100 border-slate-300 text-slate-600 hover:bg-slate-200'
-                  : auditReport?.overall_status === 'CRITICAL_BLOCKED'
-                    ? 'bg-rose-50 border-rose-300 text-rose-800 hover:bg-rose-100'
-                    : auditReport?.overall_status === 'WARNING'
-                      ? 'bg-amber-50 border-amber-300 text-amber-900 hover:bg-amber-100'
-                      : auditReport?.overall_status === 'PASSED'
-                        ? 'bg-emerald-50 border-emerald-300 text-emerald-900 hover:bg-emerald-100'
-                        : 'bg-indigo-50 border-indigo-300 text-indigo-800 hover:bg-indigo-100'
+                !hasUnsavedChanges && auditReport?.overall_status === 'CRITICAL_BLOCKED'
+                  ? 'bg-rose-600 border-rose-600 text-white hover:bg-rose-700 shadow-xs'
+                  : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
               }`}
             >
               {auditing ? (
@@ -713,8 +709,8 @@ export default function ProcessPage() {
               onClick={handleOpenExportModal}
               disabled={exporting}
               className={`inline-flex items-center gap-2 h-11 px-6 text-sm font-bold rounded-xl transition-all cursor-pointer ${
-                hasUnsavedChanges
-                  ? 'bg-slate-200 text-slate-700 hover:bg-slate-300'
+                hasUnsavedChanges || auditReport?.overall_status === 'CRITICAL_BLOCKED'
+                  ? 'bg-white border border-slate-300 text-slate-700 hover:bg-slate-50'
                   : 'bg-emerald-600 text-white hover:bg-emerald-700 shadow-xs hover:shadow-md'
               }`}
             >

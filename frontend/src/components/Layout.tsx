@@ -1,6 +1,6 @@
 import { ReactNode, useEffect, useState, type MouseEvent } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { FileSpreadsheet, Home, Settings, Sparkles, Cpu, Languages } from 'lucide-react'
+import { FileSpreadsheet, Home, Settings, Languages } from 'lucide-react'
 import { getSystemSettings } from '../api/client'
 import { SystemSettingsInfo } from '../types'
 import { useLanguage } from '../i18n/translations'
@@ -55,15 +55,13 @@ export default function Layout({ children }: LayoutProps) {
             <Link
               to="/"
               onClick={(e) => guardNav(e, '/')}
-              className="flex items-center gap-3 hover:opacity-90 transition-opacity shrink-0"
+              className="flex items-center gap-2.5 hover:opacity-90 transition-opacity shrink-0"
             >
-              <div className="bg-indigo-700 p-2 rounded-lg">
-                <FileSpreadsheet className="h-6 w-6 text-indigo-100" />
-              </div>
+              <FileSpreadsheet className="h-6 w-6 text-indigo-200 shrink-0" />
               <div>
-                <h1 className="text-lg font-bold tracking-tight leading-tight">
+                <div className="text-lg font-bold tracking-tight leading-tight">
                   {t('Payroll & PF Challan', 'પગાર અને PF ચલણ')}
-                </h1>
+                </div>
                 <p className="text-xs text-indigo-200 leading-tight">
                   {t('Excel Verification Tool', 'પગાર અને Excel તૈયારી ટૂલ')}
                 </p>
@@ -118,23 +116,18 @@ export default function Layout({ children }: LayoutProps) {
                           'નિયમિત ઓફલાઇન નિયમો ચાલુ છે. સેટિંગ્સ ખોલવા ક્લિક કરો.'
                         )
                   }
-                  className={`hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors ${
-                    sysInfo.ai_configured
-                      ? 'bg-emerald-500/20 border-emerald-400/40 text-emerald-100 hover:bg-emerald-500/30'
-                      : 'bg-indigo-800/80 border-indigo-600 text-indigo-100 hover:bg-indigo-700'
-                  }`}
+                  className="hidden md:inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium text-indigo-100 hover:text-white transition-colors"
                 >
-                  {sysInfo.ai_configured ? (
-                    <>
-                      <Sparkles className="h-3.5 w-3.5 text-emerald-300" />
-                      <span>{t('AI Audit: ON', 'AI ચકાસણી: ચાલુ')}</span>
-                    </>
-                  ) : (
-                    <>
-                      <Cpu className="h-3.5 w-3.5 text-indigo-200" />
-                      <span>{t('Standard Rules', 'નિયમ આધારિત')}</span>
-                    </>
-                  )}
+                  <span
+                    className={`w-2 h-2 rounded-full ${
+                      sysInfo.ai_configured ? 'bg-emerald-400' : 'bg-indigo-300'
+                    }`}
+                  />
+                  <span>
+                    {sysInfo.ai_configured
+                      ? t('AI Audit: ON', 'AI ચકાસણી: ચાલુ')
+                      : t('Standard Rules', 'નિયમ આધારિત')}
+                  </span>
                 </Link>
               )}
 
@@ -170,7 +163,7 @@ export default function Layout({ children }: LayoutProps) {
 
       {/* Main Content */}
       <main className="flex-1">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5">
           {children}
         </div>
       </main>

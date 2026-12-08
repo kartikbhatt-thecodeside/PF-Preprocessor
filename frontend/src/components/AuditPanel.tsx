@@ -7,10 +7,7 @@ import {
   RefreshCw,
   Download,
   AlertOctagon,
-  Sparkles,
-  User,
   ArrowRight,
-  BookOpen,
   Eye,
 } from 'lucide-react'
 import { AuditIssue, AuditReport, AuditSeverity, MatchResult } from '../types'
@@ -184,7 +181,7 @@ export default function AuditPanel({
         <div className="bg-white rounded-2xl p-8 max-w-md w-full shadow-2xl text-center">
           <div className="relative w-16 h-16 mx-auto mb-4">
             <div className="w-16 h-16 rounded-full border-4 border-indigo-200 border-t-indigo-600 animate-spin" />
-            <Sparkles className="w-6 h-6 text-indigo-600 absolute inset-0 m-auto" />
+            <ShieldCheck className="w-6 h-6 text-indigo-600 absolute inset-0 m-auto" />
           </div>
           <h3 className="text-lg font-bold text-slate-900">
             {t('Checking Payroll & Statutory Rules…', 'પગાર અને સરકારી નિયમો તપાસાઈ રહ્યા છે…')}
@@ -255,56 +252,46 @@ export default function AuditPanel({
     <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center p-4 overflow-y-auto">
       <div className="bg-white rounded-2xl max-w-4xl w-full shadow-2xl border border-slate-200 overflow-hidden my-6 max-h-[90vh] flex flex-col">
         {/* Outcome-First Header */}
-        <div
-          className={`p-6 border-b flex items-start justify-between gap-4 ${
-            isBlocked
-              ? 'bg-rose-50 border-rose-200'
-              : isWarning
-                ? 'bg-amber-50 border-amber-200'
-                : 'bg-emerald-50 border-emerald-200'
-          }`}
-        >
-          <div className="flex items-start gap-4">
+        <div className="px-6 py-4 border-b border-slate-200 bg-white flex items-start justify-between gap-4">
+          <div className="flex items-start gap-3.5">
             <div
-              className={`p-3 rounded-xl shadow-xs shrink-0 ${
+              className={`p-2.5 rounded-xl shrink-0 ${
                 isBlocked
-                  ? 'bg-rose-600 text-white'
+                  ? 'bg-rose-100 text-rose-700'
                   : isWarning
-                    ? 'bg-amber-600 text-white'
-                    : 'bg-emerald-600 text-white'
+                    ? 'bg-amber-100 text-amber-700'
+                    : 'bg-emerald-100 text-emerald-700'
               }`}
             >
               {isBlocked ? (
-                <ShieldAlert className="w-7 h-7" />
+                <ShieldAlert className="w-6 h-6" />
               ) : isWarning ? (
-                <AlertTriangle className="w-7 h-7" />
+                <AlertTriangle className="w-6 h-6" />
               ) : (
-                <ShieldCheck className="w-7 h-7" />
+                <ShieldCheck className="w-6 h-6" />
               )}
             </div>
             <div>
-              <h2 className="text-xl font-extrabold text-slate-900">
+              <h2 className="text-lg font-extrabold text-slate-900">
                 {isBlocked
                   ? t('Export Blocked — Fix Critical Errors First', 'ડાઉનલોડ બંધ છે — પહેલાં ગંભીર ભૂલો સુધારો')
                   : isWarning
                     ? t('Review Recommended — Export Allowed After Confirmation', 'ચેતવણીઓ તપાસો — પછી ડાઉનલોડ કરી શકાશે')
                     : t('Pre-Flight Checks Passed — Ready to Export', 'પ્રાથમિક નિયમ તપાસ પાસ — ડાઉનલોડ માટે તૈયાર')}
               </h2>
-              <p className="text-sm text-slate-700 mt-1">
+              <p className="text-xs text-slate-600 mt-0.5">
                 {t(
-                  `Checked ${report.human_decisions_reviewed} confirmed employees against configured wage & identity rules.`,
-                  `મંજૂર થયેલા ${report.human_decisions_reviewed} કર્મચારીઓની નિયમ મુજબ ચકાસણી પૂર્ણ.`
+                  `Checked ${report.human_decisions_reviewed} confirmed employees against statutory wage & identity rules`,
+                  `મંજૂર થયેલા ${report.human_decisions_reviewed} કર્મચારીઓની નિયમ મુજબ ચકાસણી પૂર્ણ`
                 )}
-              </p>
-              {(report.rule_version || report.rule_source) && (
-                <p className="text-xs text-slate-600 mt-1.5 flex items-center gap-1.5">
-                  <BookOpen className="w-3.5 h-3.5 text-slate-500 shrink-0" />
-                  <span>
-                    <span className="font-semibold">{report.rule_version}</span>
+                {(report.rule_version || report.rule_source) && (
+                  <span className="text-slate-400">
+                    {' • '}
+                    {report.rule_version}
                     {report.rule_source ? ` — ${report.rule_source}` : ''}
                   </span>
-                </p>
-              )}
+                )}
+              </p>
             </div>
           </div>
 
@@ -312,62 +299,62 @@ export default function AuditPanel({
             type="button"
             onClick={onClose}
             aria-label={t('Close audit report', 'તપાસ રિપોર્ટ બંધ કરો')}
-            className="text-slate-500 hover:text-slate-800 p-1.5 rounded-lg hover:bg-white/70 transition-colors cursor-pointer"
+            className="text-slate-400 hover:text-slate-700 p-1.5 rounded-lg hover:bg-slate-100 transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Body */}
-        <div className="p-6 overflow-y-auto space-y-5 flex-1">
+        <div className="p-5 overflow-y-auto space-y-4 flex-1 bg-slate-50/40">
           {hasUnsavedChanges && (
-            <div className="p-3.5 rounded-xl bg-amber-100 border border-amber-300 text-xs font-semibold text-amber-950 flex items-center gap-2">
+            <div className="p-3 rounded-lg bg-amber-50 border border-amber-300 border-l-4 border-l-amber-500 text-xs font-semibold text-amber-950 flex items-center gap-2">
               <AlertTriangle className="h-4 w-4 text-amber-700 shrink-0" />
               <span>
                 {t(
-                  'Notice: You have unsaved changes in the table. Click Save Changes first and re-run this check to verify your latest numbers.',
-                  'નોંધ: ટેબલમાં સેવ વગરના ફેરફાર બાકી છે. તમારા નવા આંકડા તપાસવા પહેલાં ફેરફારો સેવ કરી ફરીથી તપાસ ચલાવો.'
+                  'You have unsaved changes in the table. Save Changes first and re-run this check to verify your latest numbers.',
+                  'ટેબલમાં સેવ વગરના ફેરફાર બાકી છે. તમારા નવા આંકડા તપાસવા પહેલાં ફેરફારો સેવ કરી ફરીથી તપાસ ચલાવો.'
                 )}
               </span>
             </div>
           )}
 
           {/* Reconciled Outcome Stats Strip */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            <div className="bg-rose-50 rounded-xl p-3.5 border border-rose-200 text-center">
-              <span className="text-xs text-rose-700 font-bold uppercase">
+          <div className="grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-200 bg-white rounded-xl border border-slate-200">
+            <div className="px-4 py-3 text-center">
+              <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">
                 {t('Critical Blockers', 'ગંભીર ભૂલો')}
               </span>
-              <div className="text-2xl font-extrabold text-rose-800 mt-0.5 tabular-nums">
+              <div className={`text-xl font-extrabold mt-0.5 tabular-nums ${report.critical_count > 0 ? 'text-rose-700' : 'text-slate-800'}`}>
                 {report.critical_count}
               </div>
             </div>
 
-            <div className="bg-amber-50 rounded-xl p-3.5 border border-amber-200 text-center">
-              <span className="text-xs text-amber-700 font-bold uppercase">
+            <div className="px-4 py-3 text-center">
+              <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">
                 {t('Warnings', 'ચેતવણીઓ')}
               </span>
-              <div className="text-2xl font-extrabold text-amber-800 mt-0.5 tabular-nums">
+              <div className={`text-xl font-extrabold mt-0.5 tabular-nums ${report.warning_count > 0 ? 'text-amber-700' : 'text-slate-800'}`}>
                 {report.warning_count}
               </div>
             </div>
 
-            <div className="bg-sky-50 rounded-xl p-3.5 border border-sky-200 text-center">
-              <span className="text-xs text-sky-700 font-bold uppercase">
+            <div className="px-4 py-3 text-center">
+              <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">
                 {t('Info Notes', 'માહિતી નોંધો')}
               </span>
-              <div className="text-2xl font-extrabold text-sky-800 mt-0.5 tabular-nums">
+              <div className="text-xl font-extrabold text-slate-700 mt-0.5 tabular-nums">
                 {infoCount}
               </div>
             </div>
 
-            <div className="bg-slate-50 rounded-xl p-3.5 border border-slate-200 text-center">
-              <span className="text-xs text-slate-600 font-semibold uppercase">
+            <div className="px-4 py-3 text-center">
+              <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">
                 {t('Check Score', 'તપાસ સ્કોર')}
               </span>
-              <div className="text-2xl font-bold text-slate-800 mt-0.5 tabular-nums">
+              <div className="text-xl font-bold text-slate-800 mt-0.5 tabular-nums">
                 {report.audit_score}
-                <span className="text-xs font-normal text-slate-500">/100</span>
+                <span className="text-xs font-normal text-slate-400">/100</span>
               </div>
             </div>
           </div>
@@ -376,24 +363,24 @@ export default function AuditPanel({
           <div
             className={`p-4 rounded-xl border ${
               report.ai_audit_status === 'FAILED'
-                ? 'bg-amber-50/70 border-amber-200'
-                : 'bg-slate-50 border-slate-200'
+                ? 'bg-amber-50/50 border-amber-200'
+                : 'bg-white border-slate-200'
             }`}
           >
             <div className="flex items-center justify-between gap-2 mb-1.5 flex-wrap">
-              <div className="flex items-center gap-2 text-xs font-bold text-slate-800 uppercase tracking-wider">
-                <Sparkles className="w-4 h-4 text-indigo-600" />
+              <span className="text-xs font-bold text-slate-700 uppercase tracking-wider">
                 {t('Check Summary', 'ચકાસણી સારાંશ')}
-              </div>
-              <span
-                className={`text-xs font-semibold px-2.5 py-0.5 rounded-full border ${
-                  report.ai_audit_status === 'PASSED'
-                    ? 'bg-emerald-100 text-emerald-800 border-emerald-200'
-                    : report.ai_audit_status === 'FAILED'
-                      ? 'bg-amber-100 text-amber-900 border-amber-300'
-                      : 'bg-slate-200 text-slate-700 border-slate-300'
-                }`}
-              >
+              </span>
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600">
+                <span
+                  className={`h-2 w-2 rounded-full ${
+                    report.ai_audit_status === 'PASSED'
+                      ? 'bg-emerald-500'
+                      : report.ai_audit_status === 'FAILED'
+                        ? 'bg-amber-500'
+                        : 'bg-slate-400'
+                  }`}
+                />
                 {report.ai_audit_status === 'PASSED'
                   ? t('AI Check: Verified', 'AI ચકાસણી: પૂર્ણ')
                   : report.ai_audit_status === 'FAILED'
@@ -413,7 +400,7 @@ export default function AuditPanel({
             </p>
 
             {report.ai_audit_status === 'FAILED' && report.ai_audit_error && (
-              <p className="text-xs text-amber-900 mt-1.5 bg-amber-100/70 px-2.5 py-1.5 rounded font-mono break-all">
+              <p className="text-xs text-amber-900 mt-1.5 bg-amber-100/60 px-2.5 py-1 rounded font-mono break-all">
                 {t('AI Issue:', 'AI સમસ્યા:')} {report.ai_audit_error}
               </p>
             )}
@@ -428,12 +415,12 @@ export default function AuditPanel({
 
           {/* Grouped Findings */}
           {report.issues.length === 0 ? (
-            <div className="text-center py-8 bg-emerald-50/50 rounded-xl border border-emerald-200">
-              <ShieldCheck className="w-10 h-10 text-emerald-600 mx-auto mb-2" />
-              <p className="text-base font-bold text-emerald-900">
+            <div className="text-center py-8 bg-white rounded-xl border border-slate-200">
+              <ShieldCheck className="w-9 h-9 text-emerald-600 mx-auto mb-2" />
+              <p className="text-base font-bold text-slate-900">
                 {t('No Discrepancies Found', 'કોઈ ભૂલ કે વિસંગતતા મળી નથી')}
               </p>
-              <p className="text-sm text-emerald-700 mt-1">
+              <p className="text-sm text-slate-600 mt-1">
                 {t(
                   'Pre-flight wage, day, ceiling, and identity checks all passed.',
                   'બધા દિવસ, પગાર મર્યાદા અને નામ મેચિંગની તપાસ પાસ થઈ છે.'
@@ -441,17 +428,14 @@ export default function AuditPanel({
               </p>
             </div>
           ) : (
-            <div className="space-y-6">
+            <div className="space-y-5">
               {activeGroups.map((group) => (
                 <div key={group.severity}>
-                  <h4 className="text-sm font-bold text-slate-900 mb-3 flex items-center gap-2">
-                    <span>{group.heading}</span>
-                    <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">
-                      {group.items.length}
-                    </span>
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-slate-600 mb-2.5">
+                    {group.heading} ({group.items.length})
                   </h4>
 
-                  <div className="space-y-3">
+                  <div className="space-y-2.5">
                     {group.items.map(({ issue, idx }) => {
                       const isCrit = issue.severity === AuditSeverity.CRITICAL
                       const isInfo = issue.severity === AuditSeverity.INFO
@@ -466,110 +450,98 @@ export default function AuditPanel({
                       return (
                         <div
                           key={key}
-                          className={`p-4 rounded-xl border text-sm transition-all ${
+                          className={`p-4 rounded-xl bg-white border border-slate-200 border-l-4 text-sm ${
                             isCrit
-                              ? 'bg-rose-50/70 border-rose-200'
+                              ? 'border-l-rose-500'
                               : isInfo
-                                ? 'bg-sky-50/70 border-sky-200'
+                                ? 'border-l-sky-400'
                                 : isAck
-                                  ? 'bg-slate-50 border-slate-300'
-                                  : 'bg-amber-50/70 border-amber-200'
+                                  ? 'border-l-slate-300 opacity-85'
+                                  : 'border-l-amber-400'
                           }`}
                         >
                           <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
-                            <div className="flex items-start gap-2.5 flex-1">
+                            <div className="flex items-start gap-2.5 flex-1 min-w-0">
                               {isCrit ? (
-                                <AlertOctagon className="w-5 h-5 text-rose-600 mt-0.5 shrink-0" />
+                                <AlertOctagon className="w-4 h-4 text-rose-600 mt-1 shrink-0" />
                               ) : isInfo ? (
-                                <Info className="w-5 h-5 text-sky-600 mt-0.5 shrink-0" />
+                                <Info className="w-4 h-4 text-sky-600 mt-1 shrink-0" />
                               ) : (
-                                <AlertTriangle className="w-5 h-5 text-amber-600 mt-0.5 shrink-0" />
+                                <AlertTriangle className="w-4 h-4 text-amber-600 mt-1 shrink-0" />
                               )}
 
                               <div className="flex-1 min-w-0">
                                 <div className="flex items-center gap-2 flex-wrap">
-                                  <span className="font-bold text-slate-900">
+                                  <span
+                                    className="font-bold text-slate-900"
+                                    title={
+                                      lang === 'gu'
+                                        ? `${issue.description} [Rule: ${issue.issue_type}]`
+                                        : `Rule: ${issue.issue_type}`
+                                    }
+                                  >
                                     {getPlainIssueTitle(issue.issue_type, t)}
                                   </span>
 
-                                  {/* Clear status pill (never paints unresolved warning green) */}
-                                  {isRowEdited ? (
-                                    <span className="inline-flex items-center gap-1 text-xs font-semibold px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 border border-indigo-200">
-                                      <RefreshCw className="w-3 h-3" />
-                                      {t('Edited — Save & Re-check', 'સુધારેલ — સેવ કરી ફરી તપાસો')}
+                                  {isRowEdited && (
+                                    <span className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-700">
+                                      • {t('Edited — Save & Re-check', 'સુધારેલ — સેવ કરી ફરી તપાસો')}
                                     </span>
-                                  ) : isInfo ? (
-                                    <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-sky-100 text-sky-800">
-                                      {t('Information Only', 'ફક્ત માહિતી')}
+                                  )}
+                                  {!isRowEdited && isCrit && (
+                                    <span className="text-xs font-semibold text-rose-700">
+                                      • {t('Must Fix Before Export', 'સુધારવું ફરજિયાત')}
                                     </span>
-                                  ) : isAck ? (
-                                    <span className="inline-flex items-center gap-1 text-xs font-semibold px-2 py-0.5 rounded-full bg-slate-200 text-slate-700 border border-slate-300">
-                                      <Eye className="w-3 h-3" />
-                                      {t('Reviewed — Keeping as is', 'જોઈ લીધું — આ જ રાખવું')}
-                                    </span>
-                                  ) : (
-                                    <span
-                                      className={`text-xs font-semibold px-2 py-0.5 rounded-full ${
-                                        isCrit
-                                          ? 'bg-rose-200 text-rose-900'
-                                          : 'bg-amber-200 text-amber-900'
-                                      }`}
-                                    >
-                                      {isCrit
-                                        ? t('Must Fix Before Export', 'સુધારવું ફરજિયાત')
-                                        : t('Needs Review', 'ચકાસવું જરૂરી')}
+                                  )}
+                                  {!isRowEdited && !isCrit && !isInfo && isAck && (
+                                    <span className="inline-flex items-center gap-1 text-xs font-medium text-slate-500">
+                                      • <Eye className="w-3 h-3" />
+                                      {t('Reviewed — Keeping as is', 'જોઈ લીધું')}
                                     </span>
                                   )}
                                 </div>
 
                                 {(issue.employee_name || currentValue) && (
-                                  <div className="flex flex-wrap items-center gap-2 mt-2">
+                                  <p className="text-xs font-medium text-slate-700 mt-1 tabular-nums">
                                     {issue.employee_name && (
-                                      <span className="inline-flex items-center gap-1 text-xs text-slate-800 bg-white px-2.5 py-1 rounded-md border border-slate-200 font-semibold">
-                                        <User className="w-3.5 h-3.5 text-slate-400" />
+                                      <span>
                                         {issue.employee_name}
                                         {issue.employee_code ? ` (${issue.employee_code})` : ''}
                                       </span>
                                     )}
-                                    {currentValue && (
-                                      <span className="inline-flex items-center text-xs font-semibold text-indigo-900 bg-indigo-50 px-2.5 py-1 rounded-md border border-indigo-200 tabular-nums">
-                                        {currentValue}
-                                      </span>
+                                    {issue.employee_name && currentValue && (
+                                      <span className="text-slate-300 mx-1.5">•</span>
                                     )}
-                                  </div>
+                                    {currentValue && (
+                                      <span className="font-semibold text-slate-900">{currentValue}</span>
+                                    )}
+                                  </p>
                                 )}
 
                                 {/* Plain reason */}
-                                <p className="text-sm text-slate-800 mt-2 leading-relaxed">
+                                <p className="text-sm text-slate-700 mt-1.5 leading-relaxed">
                                   {guGuidance ? guGuidance.reason : issue.description}
                                 </p>
 
                                 {/* Recommended action */}
                                 {(guGuidance?.action || issue.suggested_action) && (
-                                  <p className="text-xs text-slate-700 mt-1.5">
-                                    <span className="font-bold text-slate-900">
+                                  <p className="text-xs text-slate-600 mt-1">
+                                    <span className="font-semibold text-slate-800">
                                       {t('What to do:', 'શું કરવું:')}
                                     </span>{' '}
                                     {guGuidance ? guGuidance.action : issue.suggested_action}
                                   </p>
                                 )}
-
-                                <p
-                                  className="text-[11px] text-slate-400 mt-1.5 font-mono"
-                                  title={lang === 'gu' ? issue.description : undefined}
-                                >
-                                  Rule: {issue.issue_type}
-                                </p>
                               </div>
                             </div>
 
                             {/* Action Buttons */}
-                            <div className="flex sm:flex-col items-end gap-2 shrink-0">
+                            <div className="flex sm:flex-col items-end gap-1.5 shrink-0">
                               {resolvedRowIdx != null && (
                                 <button
                                   type="button"
                                   onClick={() => onJumpToEmployee(resolvedRowIdx)}
-                                  className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-indigo-700 bg-white border border-indigo-200 rounded-lg hover:bg-indigo-50 transition-colors cursor-pointer"
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-indigo-700 bg-white border border-slate-200 rounded-lg hover:bg-indigo-50 hover:border-indigo-200 transition-colors cursor-pointer"
                                 >
                                   <span>{t('Go to Employee', 'કર્મચારી પર જાઓ')}</span>
                                   <ArrowRight className="w-3.5 h-3.5" />
@@ -580,11 +552,7 @@ export default function AuditPanel({
                                 <button
                                   type="button"
                                   onClick={() => onToggleAcknowledge(key)}
-                                  className={`px-3 py-1.5 text-xs font-semibold rounded-lg border transition-colors cursor-pointer ${
-                                    isAck
-                                      ? 'bg-white text-slate-600 border-slate-300 hover:bg-slate-100'
-                                      : 'bg-white text-amber-800 border-amber-300 hover:bg-amber-100'
-                                  }`}
+                                  className="px-2 py-1 text-xs font-medium text-slate-600 hover:text-slate-900 hover:underline transition-colors cursor-pointer"
                                 >
                                   {isAck
                                     ? t('Mark Pending Again', 'ફરી બાકી રાખો')
@@ -604,20 +572,20 @@ export default function AuditPanel({
         </div>
 
         {/* Footer Actions */}
-        <div className="p-4 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2">
+        <div className="px-5 py-3.5 bg-white border-t border-slate-200 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <button
               type="button"
               onClick={() => onReAudit(true)}
-              className="inline-flex items-center gap-1.5 h-10 px-3.5 text-xs font-semibold text-slate-800 bg-white border border-slate-300 rounded-xl hover:bg-slate-100 transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 h-9 px-3 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors cursor-pointer"
             >
-              <RefreshCw className="w-3.5 h-3.5 text-indigo-600" />
+              <RefreshCw className="w-3.5 h-3.5 text-slate-500" />
               {t('Re-check with AI + Rules', 'AI + નિયમોથી ફરી તપાસો')}
             </button>
             <button
               type="button"
               onClick={() => onReAudit(false)}
-              className="inline-flex items-center gap-1.5 h-10 px-3 text-xs font-semibold text-slate-600 hover:text-slate-900 cursor-pointer"
+              className="text-xs font-medium text-slate-500 hover:text-slate-800 hover:underline cursor-pointer"
             >
               {t('Quick Offline Rules Only', 'ઝડપી ઓફલાઇન નિયમ તપાસ')}
             </button>
@@ -627,7 +595,7 @@ export default function AuditPanel({
             <button
               type="button"
               onClick={onClose}
-              className="h-10 px-4 text-sm font-semibold text-slate-700 bg-white border border-slate-300 rounded-xl hover:bg-slate-100 transition-colors cursor-pointer"
+              className="h-10 px-4 text-sm font-semibold text-slate-700 bg-white border border-slate-300 rounded-xl hover:bg-slate-50 transition-colors cursor-pointer"
             >
               {isBlocked
                 ? t('Back to Fix Critical Issues', 'ભૂલો સુધારવા પાછા જાઓ')
