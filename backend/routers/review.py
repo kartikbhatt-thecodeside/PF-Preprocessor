@@ -68,30 +68,54 @@ async def update_review(session_id: str, body: ReviewUpdate) -> SessionSummary:
         summary_dict = result_data
     summary = SessionSummary(**summary_dict)
 
+    base_emp_map = {b.row_index: b for b in summary.base_employees}
+    # Snapshot matches by original base_row_index before mutating so candidate swaps never collide
+    orig_by_base_idx: dict[int, MatchResult] = {}
+    for m in summary.matches:
+        if m.base_row_index is not None and m.base_row_index not in orig_by_base_idx:
+            orig_by_base_idx[m.base_row_index] = m
+
     # Apply each update to the corresponding match
     for update in body.updates:
-        target_idx = update.get("base_row_index")
-        for match in summary.matches:
-            if match.base_row_index == target_idx:
-                if "pay_days" in update:
-                    match.pay_days = update["pay_days"]
-                if "pf_wage" in update:
-                    match.pf_wage = update["pf_wage"]
-                if "esi_wage" in update:
-                    match.esi_wage = update["esi_wage"]
-                if "gross_wage" in update:
-                    match.gross_wage = update["gross_wage"]
-                if "confirmed" in update:
-                    match.confirmed = update["confirmed"]
-                if "match_status" in update and update["match_status"] is not None:
-                    new_status = MatchStatus(update["match_status"])
-                    match.match_status = new_status
-                    if new_status == MatchStatus.UNMATCHED:
-                        match.confirmed = False
-                        match.base_row_index = None
-                        match.base_code = None
-                        match.base_name = None
-                break
+        match_idx = update.get("match_index")
+        match: MatchResult | None = None
+        if isinstance(match_idx, int) and 0 <= match_idx < len(summary.matches):
+            match = summary.matches[match_idx]
+        else:
+            lookup_idx = update.get("previous_base_row_index")
+            if lookup_idx is None:
+                lookup_idx = update.get("base_row_index")
+            if lookup_idx is not None:
+                match = orig_by_base_idx.get(lookup_idx)
+
+        if match is None:
+            continue
+
+        if "base_row_index" in update and update["base_row_index"] is not None:
+            new_base_idx = update["base_row_index"]
+            target_base = base_emp_map.get(new_base_idx)
+            if target_base is not None:
+                match.base_row_index = target_base.row_index
+                match.base_code = target_base.code
+                match.base_name = target_base.name
+        if "pay_days" in update:
+            match.pay_days = update["pay_days"]
+        if "pf_wage" in update:
+            match.pf_wage = update["pf_wage"]
+        if "esi_wage" in update:
+            match.esi_wage = update["esi_wage"]
+        if "gross_wage" in update:
+            match.gross_wage = update["gross_wage"]
+        if "confirmed" in update:
+            match.confirmed = update["confirmed"]
+        if "match_status" in update and update["match_status"] is not None:
+            new_status = MatchStatus(update["match_status"])
+            match.match_status = new_status
+            if new_status == MatchStatus.UNMATCHED:
+                match.confirmed = False
+                match.base_row_index = None
+                match.base_code = None
+                match.base_name = None
 
     # Recalculate totals across confirmed exportable matches
     confirmed_matches = [

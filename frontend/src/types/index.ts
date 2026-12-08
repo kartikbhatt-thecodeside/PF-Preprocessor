@@ -29,6 +29,17 @@ export interface ExtractedEmployee {
   remarks?: string | null;
 }
 
+export interface MatchCandidate {
+  base_row_index: number;
+  base_code: string;
+  base_name: string;
+  category?: string | null;
+  pf_no?: string | null;
+  esi_no?: string | null;
+  score: number;
+  is_newest: boolean;
+}
+
 export interface MatchResult {
   base_row_index?: number | null;
   base_code?: string | null;
@@ -43,6 +54,7 @@ export interface MatchResult {
   gross_wage?: number | null;
   confirmed: boolean;
   match_reason?: string | null;
+  candidate_matches?: MatchCandidate[];
 }
 
 export interface BaseEmployee {
@@ -73,7 +85,11 @@ export interface SessionSummary {
 }
 
 export interface ReviewUpdateItem {
+  match_index?: number;
+  previous_base_row_index?: number | null;
   base_row_index: number;
+  base_code?: string | null;
+  base_name?: string | null;
   pay_days?: number | null;
   pf_wage?: number | null;
   esi_wage?: number | null;

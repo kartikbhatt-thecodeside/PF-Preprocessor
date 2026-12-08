@@ -67,6 +67,19 @@ class MatchStatus(str, Enum):
     UNMATCHED = "UNMATCHED"
 
 
+class MatchCandidate(BaseModel):
+    """Candidate Base employee row presented when duplicate/ambiguous names exist in Base."""
+
+    base_row_index: int
+    base_code: str
+    base_name: str
+    category: str | None = None
+    pf_no: str | None = None
+    esi_no: str | None = None
+    score: float = 0.0
+    is_newest: bool = False
+
+
 class MatchResult(BaseModel):
     """Result of matching an extracted employee to a base employee."""
 
@@ -83,6 +96,7 @@ class MatchResult(BaseModel):
     gross_wage: float | None = None
     confirmed: bool = False
     match_reason: str | None = None
+    candidate_matches: list[MatchCandidate] = []
 
 
 # ---------------------------------------------------------------------------

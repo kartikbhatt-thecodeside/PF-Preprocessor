@@ -1,4 +1,4 @@
-import { useMemo, useEffect, useRef } from 'react'
+import { useMemo, useEffect, useRef, Fragment } from 'react'
 import { Check, X, Search, RotateCcw, AlertTriangle, Edit3, ArrowDown } from 'lucide-react'
 import { MatchResult, MatchStatus } from '../types'
 import { ReviewFilterType } from './SummaryCards'
@@ -27,6 +27,7 @@ const statusOrder: Record<MatchStatus, number> = {
 export function isRowModified(curr: MatchResult, saved?: MatchResult): boolean {
   if (!saved) return false
   return (
+    (curr.base_row_index ?? null) !== (saved.base_row_index ?? null) ||
     (curr.pay_days ?? null) !== (saved.pay_days ?? null) ||
     (curr.pf_wage ?? null) !== (saved.pf_wage ?? null) ||
     (curr.esi_wage ?? null) !== (saved.esi_wage ?? null) ||
@@ -39,6 +40,24 @@ export function isRowModified(curr: MatchResult, saved?: MatchResult): boolean {
 function formatFriendlyReason(reason: string | null | undefined, t: (en: string, gu: string) => string): string | null {
   if (!reason) return null
   const upper = reason.toUpperCase()
+  if (upper.includes('DUPLICATE_BASE_NAME')) {
+    return t(
+      'Duplicate name in Base — choose correct employee below',
+      'બેઝ ફાઇલમાં સમાન નામ — નીચેથી સાચો કર્મચારી પસંદ કરો'
+    )
+  }
+  if (upper.includes('AMBIGUOUS_DUPLICATE_NAME')) {
+    return t(
+      'Multiple employees share this name — choose correct code below',
+      'એકથી વધુ સમાન નામ મળ્યા — નીચેથી સાચો કોડ પસંદ કરો'
+    )
+  }
+  if (upper.includes('DUPLICATE_PF_IN_BASE')) {
+    return t(
+      'Duplicate PF No. in Base — choose correct employee below',
+      'બેઝ ફાઇલમાં સમાન PF નં. — નીચેથી સાચો કર્મચારી પસંદ કરો'
+    )
+  }
   if (upper.includes('EXACT_PF')) {
     return t('Matched by identical PF account number', 'સમાન PF નંબરથી મેચ થયેલ')
   }
@@ -293,28 +312,28 @@ export default function ReviewGrid({
         <table className="min-w-full text-sm border-collapse">
           <thead>
             <tr className="bg-slate-100 border-b border-slate-200 text-left">
-              <th className="sticky left-0 z-20 bg-slate-100 px-4 py-3.5 font-bold text-slate-700 text-xs uppercase tracking-wider min-w-[270px] w-[280px] shadow-[2px_0_6px_-2px_rgba(15,23,42,0.10)]">
+              <th className="sticky left-0 z-20 bg-slate-100 px-3.5 py-3.5 font-bold text-slate-700 text-xs uppercase tracking-wider min-w-[240px] w-[245px] shadow-[2px_0_6px_-2px_rgba(15,23,42,0.10)]">
                 {t('Employee (# / Code / Name)', 'કર્મચારી (ક્રમ / કોડ / નામ)')}
               </th>
-              <th className="px-4 py-3.5 font-bold text-slate-700 text-xs uppercase tracking-wider whitespace-nowrap">
+              <th className="px-3 py-3.5 font-bold text-slate-700 text-xs uppercase tracking-wider whitespace-nowrap">
                 {t('Match Status', 'મેચ સ્થિતિ')}
               </th>
-              <th className="px-3 py-3.5 font-bold text-slate-700 text-xs uppercase tracking-wider w-28 whitespace-nowrap">
+              <th className="px-2.5 py-3.5 font-bold text-slate-700 text-xs uppercase tracking-wider w-24 whitespace-nowrap">
                 Pay Days
               </th>
-              <th className="px-3 py-3.5 font-bold text-slate-700 text-xs uppercase tracking-wider w-32 whitespace-nowrap">
+              <th className="px-2.5 py-3.5 font-bold text-slate-700 text-xs uppercase tracking-wider w-28 whitespace-nowrap">
                 PF Wage
               </th>
-              <th className="px-3 py-3.5 font-bold text-slate-700 text-xs uppercase tracking-wider whitespace-nowrap">
+              <th className="px-2.5 py-3.5 font-bold text-slate-700 text-xs uppercase tracking-wider whitespace-nowrap">
                 {t('Data Source', 'ડેટા સ્ત્રોત')}
               </th>
-              <th className="px-3 py-3.5 font-bold text-slate-700 text-xs uppercase tracking-wider w-32 whitespace-nowrap">
+              <th className="px-2.5 py-3.5 font-bold text-slate-700 text-xs uppercase tracking-wider w-28 whitespace-nowrap">
                 ESI Wage
               </th>
-              <th className="px-3 py-3.5 font-bold text-slate-700 text-xs uppercase tracking-wider w-32 whitespace-nowrap">
+              <th className="px-2.5 py-3.5 font-bold text-slate-700 text-xs uppercase tracking-wider w-28 whitespace-nowrap">
                 {t('Gross Wage', 'ગ્રોસ પગાર')}
               </th>
-              <th className="px-4 py-3.5 font-bold text-slate-700 text-xs uppercase tracking-wider text-center min-w-[180px] whitespace-nowrap">
+              <th className="px-3 py-3.5 font-bold text-slate-700 text-xs uppercase tracking-wider text-center min-w-[165px] whitespace-nowrap">
                 {t('Action', 'કાર્યવાહી')}
               </th>
             </tr>
@@ -371,202 +390,302 @@ export default function ReviewGrid({
                         ? 'bg-white'
                         : 'bg-slate-50'
 
+                const hasCandidates = Boolean(match.candidate_matches && match.candidate_matches.length > 1)
+                const distinctCategories = hasCandidates
+                  ? new Set((match.candidate_matches || []).map((c) => c.category || '')).size > 1
+                  : false
+
                 return (
-                  <tr
-                    key={idx}
-                    ref={(el) => {
-                      if (match.base_row_index != null) {
-                        rowRefs.current[match.base_row_index] = el
-                      }
-                    }}
-                    className={`${rowBg} hover:bg-indigo-50/50 transition-colors ${
-                      isHighlighted ? 'ring-2 ring-inset ring-indigo-500' : ''
-                    }`}
-                  >
-                    {/* Unified Sticky Employee Identification Cell */}
-                    <td
-                      className={`sticky left-0 z-10 ${stickyBg} px-4 py-3.5 shadow-[2px_0_6px_-2px_rgba(15,23,42,0.10)] min-w-[270px] w-[280px]`}
+                  <Fragment key={idx}>
+                    <tr
+                      ref={(el) => {
+                        if (match.base_row_index != null) {
+                          rowRefs.current[match.base_row_index] = el
+                        }
+                      }}
+                      className={`${rowBg} hover:bg-indigo-50/50 transition-colors ${
+                        isHighlighted ? 'ring-2 ring-inset ring-indigo-500' : ''
+                      }`}
                     >
-                      <div className="flex items-center gap-2 mb-1">
-                        <span className="text-[11px] font-bold text-slate-500 tabular-nums">
-                          #{displayIdx + 1}
-                        </span>
-                        <span className="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 font-mono text-[11px] font-semibold text-slate-700">
-                          {match.base_code ?? '—'}
-                        </span>
-                      </div>
-                      <div className="font-bold text-slate-900 text-sm leading-snug">
-                        {match.base_name ?? '—'}
-                      </div>
-                      <div className="text-xs text-slate-600 mt-0.5">
-                        <span className="text-slate-400">{t('Client:', 'ક્લાયન્ટ:')}</span>{' '}
-                        <span className="font-medium text-slate-700">
-                          {match.extracted.raw_name}
-                        </span>
-                      </div>
-                      {friendlyNote && (
-                        <div className="text-[11px] text-slate-500 mt-1 flex items-center gap-1">
-                          {isReview && !match.confirmed && (
-                            <AlertTriangle className="h-3 w-3 text-amber-600 shrink-0" />
-                          )}
-                          <span>{friendlyNote}</span>
-                        </div>
-                      )}
-                    </td>
-
-                    {/* Status */}
-                    <td className="px-4 py-3.5 align-middle">
-                      <StatusBadge match={match} t={t} />
-                      {match.extracted.pf_no && (
-                        <div className="text-[11px] text-slate-500 font-mono mt-1">
-                          PF: {match.extracted.pf_no}
-                        </div>
-                      )}
-                    </td>
-
-                    {/* Pay Days */}
-                    <td className="px-3 py-3.5">
-                      <input
-                        type="number"
-                        step="any"
-                        value={match.pay_days ?? ''}
-                        onWheel={(e) => (e.target as HTMLInputElement).blur()}
-                        onChange={(e) =>
-                          onUpdateMatch(idx, {
-                            pay_days: e.target.value !== '' ? Number(e.target.value) : null,
-                          })
-                        }
-                        className={`w-24 h-9 px-2.5 bg-white border rounded-lg text-sm font-medium text-right tabular-nums focus:outline-none focus:ring-2 ${
-                          badDays
-                            ? 'border-rose-500 ring-1 ring-rose-300 focus:border-rose-600 focus:ring-rose-200'
-                            : 'border-slate-300 focus:border-indigo-500 focus:ring-indigo-200'
-                        }`}
-                      />
-                      {badDays && (
-                        <span className="block text-[10px] font-semibold text-rose-700 mt-0.5 text-right">
-                          {t('Must be 0–31', '૦–૩૧ હોવા જોઈએ')}
-                        </span>
-                      )}
-                    </td>
-
-                    {/* PF Wage */}
-                    <td className="px-3 py-3.5">
-                      <input
-                        type="number"
-                        step="any"
-                        value={match.pf_wage ?? ''}
-                        onWheel={(e) => (e.target as HTMLInputElement).blur()}
-                        onChange={(e) =>
-                          onUpdateMatch(idx, {
-                            pf_wage: e.target.value !== '' ? Number(e.target.value) : null,
-                          })
-                        }
-                        className={`w-28 h-9 px-2.5 bg-white border rounded-lg text-sm font-medium text-right tabular-nums focus:outline-none focus:ring-2 ${
-                          badPfVsGross
-                            ? 'border-rose-500 ring-1 ring-rose-300 focus:border-rose-600 focus:ring-rose-200'
-                            : 'border-slate-300 focus:border-indigo-500 focus:ring-indigo-200'
-                        }`}
-                      />
-                      {badPfVsGross && (
-                        <span className="block text-[10px] font-semibold text-rose-700 mt-0.5 text-right">
-                          {t('Exceeds Gross', 'ગ્રોસ કરતાં વધુ')}
-                        </span>
-                      )}
-                    </td>
-
-                    {/* Data Source */}
-                    <td className="px-3 py-3.5">
-                      <ValueOriginBadge
-                        source={match.pf_wage_source}
-                        modified={isModified}
-                        confidence={match.extracted.classification_confidence}
-                        reasoning={match.extracted.classification_reasoning}
-                        lang={lang}
-                        t={t}
-                      />
-                    </td>
-
-                    {/* ESI Wage */}
-                    <td className="px-3 py-3.5">
-                      <input
-                        type="number"
-                        step="any"
-                        value={match.esi_wage ?? ''}
-                        onWheel={(e) => (e.target as HTMLInputElement).blur()}
-                        onChange={(e) =>
-                          onUpdateMatch(idx, {
-                            esi_wage: e.target.value !== '' ? Number(e.target.value) : null,
-                          })
-                        }
-                        className={`w-28 h-9 px-2.5 bg-white border rounded-lg text-sm font-medium text-right tabular-nums focus:outline-none focus:ring-2 ${
-                          badEsiVsGross
-                            ? 'border-rose-500 ring-1 ring-rose-300 focus:border-rose-600 focus:ring-rose-200'
-                            : 'border-slate-300 focus:border-indigo-500 focus:ring-indigo-200'
-                        }`}
-                      />
-                      {badEsiVsGross && (
-                        <span className="block text-[10px] font-semibold text-rose-700 mt-0.5 text-right">
-                          {t('Exceeds Gross', 'ગ્રોસ કરતાં વધુ')}
-                        </span>
-                      )}
-                    </td>
-
-                    {/* Gross Wage */}
-                    <td className="px-3 py-3.5">
-                      <input
-                        type="number"
-                        step="any"
-                        value={match.gross_wage ?? ''}
-                        onWheel={(e) => (e.target as HTMLInputElement).blur()}
-                        onChange={(e) =>
-                          onUpdateMatch(idx, {
-                            gross_wage: e.target.value !== '' ? Number(e.target.value) : null,
-                          })
-                        }
-                        className="w-28 h-9 px-2.5 bg-white border border-slate-300 rounded-lg text-sm font-medium text-right tabular-nums focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 focus:outline-none"
-                      />
-                    </td>
-
-                    {/* Action Column */}
-                    <td className="px-4 py-3.5 text-center">
-                      {match.confirmed ? (
-                        <div className="flex items-center justify-center gap-2">
-                          <span className="inline-flex items-center gap-1 text-emerald-700 text-xs font-bold">
-                            <Check className="h-4 w-4" />
-                            {t('Included', 'સામેલ')}
+                      {/* Unified Sticky Employee Identification Cell */}
+                      <td
+                        className={`sticky left-0 z-10 ${stickyBg} px-3.5 py-3 shadow-[2px_0_6px_-2px_rgba(15,23,42,0.10)] min-w-[240px] w-[245px]`}
+                      >
+                        <div className="flex items-center gap-2 mb-1">
+                          <span className="text-[11px] font-bold text-slate-500 tabular-nums">
+                            #{displayIdx + 1}
                           </span>
-                          {isReview && (
+                          <span className="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 font-mono text-[11px] font-semibold text-slate-700">
+                            {match.base_code ?? '—'}
+                          </span>
+                        </div>
+                        <div className="font-bold text-slate-900 text-sm leading-snug">
+                          {match.base_name ?? '—'}
+                        </div>
+                        <div className="text-xs text-slate-600 mt-0.5">
+                          <span className="text-slate-400">{t('Client:', 'ક્લાયન્ટ:')}</span>{' '}
+                          <span className="font-medium text-slate-700">
+                            {match.extracted.raw_name}
+                          </span>
+                        </div>
+                        {friendlyNote && (
+                          <div className="text-[11px] text-slate-500 mt-1 flex items-center gap-1">
+                            {isReview && !match.confirmed && (
+                              <AlertTriangle className="h-3 w-3 text-amber-600 shrink-0" />
+                            )}
+                            <span>{friendlyNote}</span>
+                          </div>
+                        )}
+                      </td>
+
+                      {/* Status */}
+                      <td className="px-3 py-3 align-middle">
+                        <StatusBadge match={match} t={t} />
+                        {match.extracted.pf_no && (
+                          <div className="text-[11px] text-slate-500 font-mono mt-1">
+                            PF: {match.extracted.pf_no}
+                          </div>
+                        )}
+                      </td>
+
+                      {/* Pay Days */}
+                      <td className="px-2.5 py-3">
+                        <input
+                          type="number"
+                          step="any"
+                          value={match.pay_days ?? ''}
+                          onWheel={(e) => (e.target as HTMLInputElement).blur()}
+                          onChange={(e) =>
+                            onUpdateMatch(idx, {
+                              pay_days: e.target.value !== '' ? Number(e.target.value) : null,
+                            })
+                          }
+                          className={`w-20 h-9 px-2 bg-white border rounded-lg text-sm font-medium text-right tabular-nums focus:outline-none focus:ring-2 ${
+                            badDays
+                              ? 'border-rose-500 ring-1 ring-rose-300 focus:border-rose-600 focus:ring-rose-200'
+                              : 'border-slate-300 focus:border-indigo-500 focus:ring-indigo-200'
+                          }`}
+                        />
+                        {badDays && (
+                          <span className="block text-[10px] font-semibold text-rose-700 mt-0.5 text-right">
+                            {t('Must be 0–31', '૦–૩૧ હોવા જોઈએ')}
+                          </span>
+                        )}
+                      </td>
+
+                      {/* PF Wage */}
+                      <td className="px-2.5 py-3">
+                        <input
+                          type="number"
+                          step="any"
+                          value={match.pf_wage ?? ''}
+                          onWheel={(e) => (e.target as HTMLInputElement).blur()}
+                          onChange={(e) =>
+                            onUpdateMatch(idx, {
+                              pf_wage: e.target.value !== '' ? Number(e.target.value) : null,
+                            })
+                          }
+                          className={`w-24 h-9 px-2 bg-white border rounded-lg text-sm font-medium text-right tabular-nums focus:outline-none focus:ring-2 ${
+                            badPfVsGross
+                              ? 'border-rose-500 ring-1 ring-rose-300 focus:border-rose-600 focus:ring-rose-200'
+                              : 'border-slate-300 focus:border-indigo-500 focus:ring-indigo-200'
+                          }`}
+                        />
+                        {badPfVsGross && (
+                          <span className="block text-[10px] font-semibold text-rose-700 mt-0.5 text-right">
+                            {t('Exceeds Gross', 'ગ્રોસ કરતાં વધુ')}
+                          </span>
+                        )}
+                      </td>
+
+                      {/* Data Source */}
+                      <td className="px-2.5 py-3">
+                        <ValueOriginBadge
+                          source={match.pf_wage_source}
+                          modified={isModified}
+                          confidence={match.extracted.classification_confidence}
+                          reasoning={match.extracted.classification_reasoning}
+                          lang={lang}
+                          t={t}
+                        />
+                      </td>
+
+                      {/* ESI Wage */}
+                      <td className="px-2.5 py-3">
+                        <input
+                          type="number"
+                          step="any"
+                          value={match.esi_wage ?? ''}
+                          onWheel={(e) => (e.target as HTMLInputElement).blur()}
+                          onChange={(e) =>
+                            onUpdateMatch(idx, {
+                              esi_wage: e.target.value !== '' ? Number(e.target.value) : null,
+                            })
+                          }
+                          className={`w-24 h-9 px-2 bg-white border rounded-lg text-sm font-medium text-right tabular-nums focus:outline-none focus:ring-2 ${
+                            badEsiVsGross
+                              ? 'border-rose-500 ring-1 ring-rose-300 focus:border-rose-600 focus:ring-rose-200'
+                              : 'border-slate-300 focus:border-indigo-500 focus:ring-indigo-200'
+                          }`}
+                        />
+                        {badEsiVsGross && (
+                          <span className="block text-[10px] font-semibold text-rose-700 mt-0.5 text-right">
+                            {t('Exceeds Gross', 'ગ્રોસ કરતાં વધુ')}
+                          </span>
+                        )}
+                      </td>
+
+                      {/* Gross Wage */}
+                      <td className="px-2.5 py-3">
+                        <input
+                          type="number"
+                          step="any"
+                          value={match.gross_wage ?? ''}
+                          onWheel={(e) => (e.target as HTMLInputElement).blur()}
+                          onChange={(e) =>
+                            onUpdateMatch(idx, {
+                              gross_wage: e.target.value !== '' ? Number(e.target.value) : null,
+                            })
+                          }
+                          className="w-24 h-9 px-2 bg-white border border-slate-300 rounded-lg text-sm font-medium text-right tabular-nums focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 focus:outline-none"
+                        />
+                      </td>
+
+                      {/* Action Column */}
+                      <td className="px-3 py-3 text-center">
+                        {match.confirmed ? (
+                          <div className="flex items-center justify-center gap-2">
+                            <span className="inline-flex items-center gap-1 text-emerald-700 text-xs font-bold">
+                              <Check className="h-4 w-4" />
+                              {t('Included', 'સામેલ')}
+                            </span>
+                            {isReview && (
+                              <button
+                                type="button"
+                                onClick={() => onUpdateMatch(idx, { confirmed: false })}
+                                className="text-xs text-slate-600 hover:text-slate-900 underline cursor-pointer"
+                              >
+                                {t('Unverify', 'મંજૂરી પાછી લો')}
+                              </button>
+                            )}
+                          </div>
+                        ) : (
+                          <div className="flex items-center justify-center gap-1.5">
                             <button
                               type="button"
-                              onClick={() => onUpdateMatch(idx, { confirmed: false })}
-                              className="text-xs text-slate-600 hover:text-slate-900 underline cursor-pointer"
+                              onClick={() => onUpdateMatch(idx, { confirmed: true })}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-emerald-600 text-white text-xs font-semibold rounded-lg hover:bg-emerald-700 transition-colors cursor-pointer"
                             >
-                              {t('Unverify', 'મંજૂરી પાછી લો')}
+                              <Check className="h-3.5 w-3.5" />
+                              {t('Confirm', 'મંજૂર')}
                             </button>
-                          )}
-                        </div>
-                      ) : (
-                        <div className="flex items-center justify-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => onUpdateMatch(idx, { confirmed: true })}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-emerald-600 text-white text-xs font-semibold rounded-lg hover:bg-emerald-700 transition-colors cursor-pointer"
-                          >
-                            <Check className="h-3.5 w-3.5" />
-                            {t('Confirm', 'મંજૂર')}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => onRejectMatch(idx)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-rose-600 text-white text-xs font-semibold rounded-lg hover:bg-rose-700 transition-colors cursor-pointer"
-                          >
-                            <X className="h-3.5 w-3.5" />
-                            {t('Not a Match', 'મેચ નથી')}
-                          </button>
-                        </div>
-                      )}
-                    </td>
-                  </tr>
+                            <button
+                              type="button"
+                              onClick={() => onRejectMatch(idx)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-rose-600 text-white text-xs font-semibold rounded-lg hover:bg-rose-700 transition-colors cursor-pointer"
+                            >
+                              <X className="h-3.5 w-3.5" />
+                              {t('Not a Match', 'મેચ નથી')}
+                            </button>
+                          </div>
+                        )}
+                      </td>
+                    </tr>
+
+                    {/* Spacious Full-Width Candidate Selection Strip */}
+                    {hasCandidates && match.candidate_matches && (
+                      <tr className={rowBg}>
+                        <td colSpan={8} className="px-4 pb-3.5 pt-0">
+                          <div className="bg-white/95 border border-amber-200 rounded-xl px-4 py-2.5 flex flex-wrap items-center gap-3 shadow-2xs">
+                            <span className="text-xs font-bold text-amber-950 shrink-0">
+                              {t('Choose correct employee:', 'સાચો કર્મચારી પસંદ કરો:')}
+                            </span>
+
+                            <div className="flex flex-wrap items-center gap-2.5 flex-1">
+                              {match.candidate_matches.map((cand) => {
+                                const isSelected = match.base_row_index === cand.base_row_index
+                                const usedElsewhere = matches.some(
+                                  (other, otherIdx) =>
+                                    otherIdx !== idx &&
+                                    other.match_status !== MatchStatus.UNMATCHED &&
+                                    other.base_row_index === cand.base_row_index
+                                )
+
+                                return (
+                                  <button
+                                    key={cand.base_row_index}
+                                    type="button"
+                                    disabled={match.confirmed}
+                                    onClick={() =>
+                                      onUpdateMatch(idx, {
+                                        base_row_index: cand.base_row_index,
+                                        base_code: cand.base_code,
+                                        base_name: cand.base_name,
+                                      })
+                                    }
+                                    className={`inline-flex items-center gap-2.5 px-3.5 py-2 rounded-lg border text-xs transition-all ${
+                                      isSelected
+                                        ? 'bg-indigo-50 border-indigo-500 text-indigo-950 ring-1 ring-indigo-300 font-semibold'
+                                        : 'bg-slate-50/70 border-slate-200 text-slate-700 hover:border-indigo-300 hover:bg-white'
+                                    } ${match.confirmed ? 'opacity-75 cursor-default' : 'cursor-pointer'}`}
+                                  >
+                                    {/* Clean Radio Dot */}
+                                    <span
+                                      className={`w-4 h-4 rounded-full flex items-center justify-center border shrink-0 ${
+                                        isSelected
+                                          ? 'border-indigo-600 bg-white'
+                                          : 'border-slate-400 bg-white'
+                                      }`}
+                                    >
+                                      {isSelected && (
+                                        <span className="w-2 h-2 rounded-full bg-indigo-600" />
+                                      )}
+                                    </span>
+
+                                    {/* Primary Identifying Details Only (no empty field clutter) */}
+                                    <span className="flex items-center gap-2 flex-wrap">
+                                      <span className="font-bold text-slate-900">
+                                        {t('Code', 'કોડ')} {cand.base_code}
+                                      </span>
+                                      {cand.pf_no && (
+                                        <span className="text-slate-600">
+                                          • PF: <span className="font-mono font-medium">{cand.pf_no}</span>
+                                        </span>
+                                      )}
+                                      {cand.esi_no && (
+                                        <span className="text-slate-600">
+                                          • ESI: <span className="font-mono font-medium">{cand.esi_no}</span>
+                                        </span>
+                                      )}
+                                      {distinctCategories && cand.category && (
+                                        <span className="text-slate-600">• {cand.category}</span>
+                                      )}
+                                      <span
+                                        className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${
+                                          cand.is_newest
+                                            ? 'bg-emerald-100 text-emerald-800'
+                                            : 'bg-slate-200/80 text-slate-600'
+                                        }`}
+                                      >
+                                        {cand.is_newest
+                                          ? t(`Latest • Row ${cand.base_row_index + 3}`, `નવું • લાઇન ${cand.base_row_index + 3}`)
+                                          : t(`Earlier • Row ${cand.base_row_index + 3}`, `જૂનું • લાઇન ${cand.base_row_index + 3}`)}
+                                      </span>
+                                      {usedElsewhere && (
+                                        <span className="text-[11px] text-amber-800 font-semibold">
+                                          ({t('Used on another row', 'અન્ય લાઇનમાં પસંદ')})
+                                        </span>
+                                      )}
+                                    </span>
+                                  </button>
+                                )
+                              })}
+                            </div>
+                          </div>
+                        </td>
+                      </tr>
+                    )}
+                  </Fragment>
                 )
               })
             )}

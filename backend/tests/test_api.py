@@ -213,6 +213,75 @@ def test_api_upload_process_review_export():
                 del_res = client.delete("/api/settings/ai-key")
                 assert del_res.status_code == 200
                 assert del_res.json()["ai_configured"] is False
+
+                # 8. Test duplicate Base name candidate switching via PUT /api/review/{session_id} & Export
+                dup_base_path = os.path.join(temp_dir, "dup_base.xlsx")
+                dup_client_path = os.path.join(temp_dir, "dup_client.xlsx")
+                wb_db = openpyxl.Workbook()
+                ws_db = wb_db.active
+                ws_db.cell(row=1, column=1, value="Attandence For Month 12 2026")
+                for c, h in enumerate(["Code", "Name", "Category", "Work Days", "Pay Days", "PF Wage", "ESI Wage", "Gross Wage", "PF No"], start=1):
+                    ws_db.cell(row=2, column=c, value=h)
+                ws_db.cell(row=3, column=1, value="OLD1")
+                ws_db.cell(row=3, column=2, value="MEERA JATIN SHAH")
+                ws_db.cell(row=4, column=1, value="NEW2")
+                ws_db.cell(row=4, column=2, value="MEERA JATIN SHAH")
+                wb_db.save(dup_base_path)
+
+                wb_dc = openpyxl.Workbook()
+                ws_dc = wb_dc.active
+                for c, h in enumerate(["No.", "Name", "Pay Days", "Gross Wage", "PF Wage"], start=1):
+                    ws_dc.cell(row=1, column=c, value=h)
+                ws_dc.cell(row=2, column=1, value=1)
+                ws_dc.cell(row=2, column=2, value="MEERA JATIN SHAH")
+                ws_dc.cell(row=2, column=3, value=26)
+                ws_dc.cell(row=2, column=4, value=20000)
+                ws_dc.cell(row=2, column=5, value=15000)
+                wb_dc.save(dup_client_path)
+
+                with open(dup_base_path, "rb") as fb, open(dup_client_path, "rb") as fc:
+                    up3 = client.post(
+                        "/api/upload",
+                        files={
+                            "base_file": ("dup_base.xlsx", fb, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
+                            "client_file": ("dup_client.xlsx", fc, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
+                        },
+                    )
+                sid3 = up3.json()["session_id"]
+                proc3 = client.post(f"/api/process/{sid3}").json()["summary"]
+                assert proc3["matches"][0]["base_row_index"] == 1  # bottom-most NEW2
+                assert len(proc3["matches"][0]["candidate_matches"]) == 2
+
+                # Switch candidate from row_index=1 (NEW2) to row_index=0 (OLD1) & confirm
+                sw_res = client.put(
+                    f"/api/review/{sid3}",
+                    json={
+                        "session_id": sid3,
+                        "updates": [
+                            {
+                                "match_index": 0,
+                                "previous_base_row_index": 1,
+                                "base_row_index": 0,
+                                "pay_days": 26.0,
+                                "pf_wage": 15000.0,
+                                "gross_wage": 20000.0,
+                                "confirmed": True,
+                            }
+                        ],
+                    },
+                )
+                assert sw_res.status_code == 200
+                sw_match = sw_res.json()["matches"][0]
+                assert sw_match["base_row_index"] == 0
+                assert sw_match["base_code"] == "OLD1"
+                assert sw_match["confirmed"] is True
+
+                exp3 = client.get(f"/api/export/{sid3}")
+                assert exp3.status_code == 200
+                wb_exp3 = openpyxl.load_workbook(io.BytesIO(exp3.content)).active
+                assert wb_exp3.max_row == 3
+                assert wb_exp3.cell(row=3, column=1).value == "OLD1"
+                assert wb_exp3.cell(row=3, column=5).value == 26
             finally:
                 if prev_env_key is not None:
                     os.environ["GEMINI_API_KEY"] = prev_env_key

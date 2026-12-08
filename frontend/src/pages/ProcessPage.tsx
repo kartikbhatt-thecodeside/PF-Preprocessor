@@ -218,11 +218,17 @@ export default function ProcessPage() {
       const updates: ReviewUpdateItem[] = matches
         .map((m, origIdx) => ({
           m,
+          origIdx,
+          prevBaseIdx: savedMatches[origIdx]?.base_row_index ?? null,
           targetIdx: m.base_row_index ?? savedMatches[origIdx]?.base_row_index ?? null,
         }))
-        .filter((item): item is { m: MatchResult; targetIdx: number } => item.targetIdx != null)
-        .map(({ m, targetIdx }) => ({
+        .filter((item): item is { m: MatchResult; origIdx: number; prevBaseIdx: number | null; targetIdx: number } => item.targetIdx != null)
+        .map(({ m, origIdx, prevBaseIdx, targetIdx }) => ({
+          match_index: origIdx,
+          previous_base_row_index: prevBaseIdx,
           base_row_index: targetIdx,
+          base_code: m.base_code,
+          base_name: m.base_name,
           pay_days: m.pay_days,
           pf_wage: m.pf_wage,
           esi_wage: m.esi_wage,

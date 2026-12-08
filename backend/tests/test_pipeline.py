@@ -500,6 +500,82 @@ def test_pay_days_priority_x000d_sanitization_and_uma_vidh():
         shutil.rmtree(temp_dir, ignore_errors=True)
 
 
+def test_duplicate_base_and_client_names_bottom_up():
+    """Verify:
+    1) Duplicate name in Base pre-selects the bottom-most (newer) row, flags FUZZY_REVIEW,
+       and attaches both candidates ordered newest-first.
+    2) On export after confirmation, unchosen older Base row is removed and chosen row is filled.
+    3) Duplicate names in both Client & Base flag both rows for manual disambiguation.
+    """
+    from models.schemas import BaseEmployee, ExtractedEmployee
+
+    temp_dir = tempfile.mkdtemp()
+    try:
+        base_path = os.path.join(temp_dir, "dup_base.xlsx")
+        out_path = os.path.join(temp_dir, "dup_out.xlsx")
+
+        wb = openpyxl.Workbook()
+        ws = wb.active
+        ws.cell(row=1, column=1, value="Attandence For Month 12 2026")
+        for c, h in enumerate(["Code", "Name", "Category", "Work Days", "Pay Days", "PF Wage", "ESI Wage", "Gross Wage", "PF No"], start=1):
+            ws.cell(row=2, column=c, value=h)
+        # Row 3 (base_row_index=0): OLD entry
+        ws.cell(row=3, column=1, value="101")
+        ws.cell(row=3, column=2, value="RAHUL SURESH PATEL")
+        ws.cell(row=3, column=3, value="S")
+        # Row 4 (base_row_index=1): NEWER entry at bottom
+        ws.cell(row=4, column=1, value="245")
+        ws.cell(row=4, column=2, value="RAHUL SURESH PATEL")
+        ws.cell(row=4, column=3, value="S")
+        wb.save(base_path)
+
+        wb_parsed, base_emps = parse_base_template(base_path)
+        assert len(base_emps) == 2
+
+        # Scenario A: 1 Client row vs 2 identical Base rows -> pre-selects bottom-most (index 1, Code 245)
+        ext_single = [
+            ExtractedEmployee(raw_name="Rahul Suresh Patel", present_days=28.0, gross_wages=22000.0, pf_wage=15000.0)
+        ]
+        summary_single = match_employees(base_emps, ext_single, pf_rate=0.12)
+        m0 = summary_single.matches[0]
+        assert m0.match_status == MatchStatus.FUZZY_REVIEW
+        assert m0.confirmed is False
+        assert m0.base_row_index == 1  # Bottom-most (newer) pre-selected!
+        assert m0.base_code == "245"
+        assert m0.match_reason == "DUPLICATE_BASE_NAME"
+        assert len(m0.candidate_matches) == 2
+        assert m0.candidate_matches[0].base_row_index == 1 and m0.candidate_matches[0].is_newest is True
+        assert m0.candidate_matches[1].base_row_index == 0 and m0.candidate_matches[1].is_newest is False
+
+        # Confirm bottom-most and export -> top row 101 must be removed, row 245 populated
+        m0.confirmed = True
+        write_updated_base(wb_parsed, [m0], out_path)
+        out_wb = openpyxl.load_workbook(out_path)
+        out_ws = out_wb.active
+        assert out_ws.max_row == 3
+        assert str(out_ws.cell(row=3, column=1).value) == "245"
+        assert out_ws.cell(row=3, column=5).value == 28.0
+        assert out_ws.cell(row=3, column=6).value == 15000.0
+
+        # Scenario B: 2 Client rows with same name vs 2 Base rows -> BOTH flagged with 2 candidates each
+        ext_double = [
+            ExtractedEmployee(raw_name="Rahul Suresh Patel", present_days=28.0, gross_wages=22000.0, pf_wage=15000.0),
+            ExtractedEmployee(raw_name="RAHUL SURESH PATEL", present_days=20.0, gross_wages=16000.0, pf_wage=11000.0),
+        ]
+        summary_double = match_employees(base_emps, ext_double, pf_rate=0.12)
+        assert len(summary_double.matches) == 2
+        for m in summary_double.matches:
+            assert m.match_status == MatchStatus.FUZZY_REVIEW
+            assert m.confirmed is False
+            assert m.match_reason == "AMBIGUOUS_DUPLICATE_NAME"
+            assert len(m.candidate_matches) == 2
+        assert {m.base_row_index for m in summary_double.matches} == {0, 1}
+
+        print("DUPLICATE BASE & CLIENT NAME BOTTOM-UP MATCHING TESTS PASSED!")
+    finally:
+        shutil.rmtree(temp_dir, ignore_errors=True)
+
+
 if __name__ == "__main__":
     test_full_deterministic_pipeline()
     test_edge_cases_csv_and_explicit_pf_wage()
@@ -507,3 +583,4 @@ if __name__ == "__main__":
     test_indian_name_matching()
     test_ambiguous_pf_esic_context_classification()
     test_pay_days_priority_x000d_sanitization_and_uma_vidh()
+    test_duplicate_base_and_client_names_bottom_up()

@@ -3,11 +3,25 @@
 from models.schemas import (
     BaseEmployee,
     ExtractedEmployee,
+    MatchCandidate,
     MatchResult,
     MatchStatus,
     SessionSummary,
 )
 from services.indian_name_matcher import match_indian_names
+
+
+def _to_candidate(base: BaseEmployee, score: float, is_newest: bool = False) -> MatchCandidate:
+    return MatchCandidate(
+        base_row_index=base.row_index,
+        base_code=base.code,
+        base_name=base.name,
+        category=base.category,
+        pf_no=base.pf_no,
+        esi_no=base.esi_no,
+        score=score,
+        is_newest=is_newest,
+    )
 
 
 def match_employees(
@@ -19,99 +33,123 @@ def match_employees(
 ) -> SessionSummary:
     """Match extracted employees against the base template roster.
 
-    Matching tiers (in priority order):
-        1. Exact PF number match (score 100).
-        2. High Indian name match (match_indian_names >= 90).
-        3. Review Indian name match (match_indian_names 75-89).
-        4. Unmatched (score < 75, or only surname matched -> rejected).
-
-    PF wage derivation:
-        - Use extracted pf_wage if present.
-        - Else derive from pf_deduction / pf_rate.
-        - Else leave as None.
-
-    Returns:
-        A SessionSummary with all match results and totals.
+    Matching rules:
+        - Pass 1 (Exact PF No): Scans base rows bottom-to-top. If multiple unconsumed
+          base rows share the exact same PF No and compatible name, presents all of
+          them for review while pre-selecting the bottom-most (newest) entry.
+        - Pass 2 (Indian Name Matching, bottom-to-top):
+            * Scans `reversed(base_employees)` so newer entries at the bottom of
+              an outdated master take priority over older entries at the top.
+            * If >=2 unconsumed base rows tie cleanly in the top match tier (e.g.,
+              duplicate employee names in Base), or multiple client rows contend for
+              the same base candidate pool, flags `FUZZY_REVIEW` (`confirmed=False`)
+              with `candidate_matches` ordered newest-first so the user confirms
+              which row to keep; unchosen base rows are removed on export.
     """
+    bottom_up_base = list(reversed(base_employees))
     matched_base_indices: set[int] = set()
-    matches: list[MatchResult] = []
-    unmatched_client: list[MatchResult] = []
+    initial_results: list[MatchResult | None] = [None] * len(extracted)
 
-    for ext in extracted:
-        match_result: MatchResult | None = None
+    # --- Pass 1: Tier 1 Exact PF No match (bottom-up scan) ---
+    for ext_idx, ext in enumerate(extracted):
+        if ext.pf_no is None or not ext.pf_no.strip():
+            continue
+        norm_ext_pf = ext.pf_no.strip().upper()
+        pf_hits: list[tuple[BaseEmployee, float, str]] = []
+        for base in bottom_up_base:
+            if base.row_index in matched_base_indices:
+                continue
+            if base.pf_no is not None and base.pf_no.strip():
+                if base.pf_no.strip().upper() == norm_ext_pf:
+                    name_sc, name_rsn = match_indian_names(ext.raw_name, base.name)
+                    pf_hits.append((base, name_sc, name_rsn))
 
-        # --- Tier 1: Exact PF No match ---
-        if ext.pf_no is not None and ext.pf_no.strip():
-            norm_ext_pf = ext.pf_no.strip().upper()
-            for base in base_employees:
-                if base.row_index in matched_base_indices:
-                    continue
-                if base.pf_no is not None and base.pf_no.strip():
-                    norm_base_pf = base.pf_no.strip().upper()
-                    if norm_ext_pf == norm_base_pf:
-                        # Safety check: Verify name compatibility
-                        name_sc, name_rsn = match_indian_names(ext.raw_name, base.name)
-                        is_safe_name = name_sc >= 70.0
-                        match_result = MatchResult(
-                            match_status=MatchStatus.EXACT_PF if is_safe_name else MatchStatus.FUZZY_REVIEW,
-                            match_score=100.0 if is_safe_name else 70.0,
-                            base_code=base.code,
-                            base_name=base.name,
-                            base_row_index=base.row_index,
-                            extracted=ext,
-                            confirmed=is_safe_name,
-                            match_reason="EXACT_PF_MATCH" if is_safe_name else f"PF_MATCH_BUT_NAME_CONFLICT ({name_rsn})",
-                        )
-                        matched_base_indices.add(base.row_index)
-                        break
+        if not pf_hits:
+            continue
 
-        # --- Tier 2 & 3: Indian Name Matching ---
-        # Rule: Surname alone NEVER matches. Surname must match AND at least
-        # one other component (First Name or Middle Name) must match.
-        if match_result is None:
-            best_score = 0.0
-            best_base: BaseEmployee | None = None
-            best_reason: str = "NO_MATCH"
+        # Prefer bottom-most PF match with compatible name (>= 70), else bottom-most PF hit
+        compatible_hits = [h for h in pf_hits if h[1] >= 70.0]
+        if len(compatible_hits) >= 2:
+            chosen_base, chosen_sc, _ = compatible_hits[0]
+            candidates = [
+                _to_candidate(b, sc, is_newest=(i == 0))
+                for i, (b, sc, _) in enumerate(compatible_hits)
+            ]
+            initial_results[ext_idx] = MatchResult(
+                match_status=MatchStatus.FUZZY_REVIEW,
+                match_score=100.0,
+                base_code=chosen_base.code,
+                base_name=chosen_base.name,
+                base_row_index=chosen_base.row_index,
+                extracted=ext,
+                confirmed=False,
+                match_reason="DUPLICATE_PF_IN_BASE",
+                candidate_matches=candidates,
+            )
+            matched_base_indices.add(chosen_base.row_index)
+        else:
+            chosen_base, name_sc, name_rsn = compatible_hits[0] if compatible_hits else pf_hits[0]
+            is_safe_name = name_sc >= 70.0
+            initial_results[ext_idx] = MatchResult(
+                match_status=MatchStatus.EXACT_PF if is_safe_name else MatchStatus.FUZZY_REVIEW,
+                match_score=100.0 if is_safe_name else 70.0,
+                base_code=chosen_base.code,
+                base_name=chosen_base.name,
+                base_row_index=chosen_base.row_index,
+                extracted=ext,
+                confirmed=is_safe_name,
+                match_reason="EXACT_PF_MATCH" if is_safe_name else f"PF_MATCH_BUT_NAME_CONFLICT ({name_rsn})",
+            )
+            matched_base_indices.add(chosen_base.row_index)
 
-            for base in base_employees:
-                if base.row_index in matched_base_indices:
-                    continue
-                score, reason = match_indian_names(ext.raw_name, base.name)
-                if score > best_score:
-                    best_score = score
-                    best_base = base
-                    best_reason = reason
+    # --- Pass 2: Evaluate name candidates across all remaining Base rows ---
+    # Gather full top-tier candidate lists before consuming so client-side duplicate names
+    # are detected accurately instead of silently auto-matching leftovers.
+    pf_locked_indices = set(matched_base_indices)
+    pending_name_pools: dict[int, tuple[float, str, list[tuple[BaseEmployee, float, str]]]] = {}
+    base_contention_counts: dict[int, int] = {}
 
-            if best_base is not None and best_score >= 90.0:
-                # Tier 2: High confidence match (auto-confirmed)
-                match_result = MatchResult(
-                    match_status=MatchStatus.FUZZY_HIGH,
-                    match_score=best_score,
-                    base_code=best_base.code,
-                    base_name=best_base.name,
-                    base_row_index=best_base.row_index,
-                    extracted=ext,
-                    confirmed=True,
-                    match_reason=best_reason,
-                )
-                matched_base_indices.add(best_base.row_index)
-            elif best_base is not None and best_score >= 75.0:
-                # Tier 3: Review match (ambiguity e.g. different father/husband, yellow badge)
-                match_result = MatchResult(
-                    match_status=MatchStatus.FUZZY_REVIEW,
-                    match_score=best_score,
-                    base_code=best_base.code,
-                    base_name=best_base.name,
-                    base_row_index=best_base.row_index,
-                    extracted=ext,
-                    confirmed=False,
-                    match_reason=best_reason,
-                )
-                matched_base_indices.add(best_base.row_index)
+    for ext_idx, ext in enumerate(extracted):
+        if initial_results[ext_idx] is not None:
+            continue
 
-        # --- Unmatched ---
-        if match_result is None:
-            match_result = MatchResult(
+        scored_hits: list[tuple[BaseEmployee, float, str]] = []
+        best_score = 0.0
+        best_reason = "NO_MATCH"
+
+        for base in bottom_up_base:
+            if base.row_index in pf_locked_indices:
+                continue
+            score, reason = match_indian_names(ext.raw_name, base.name)
+            if score >= 75.0:
+                scored_hits.append((base, score, reason))
+            if score > best_score:
+                best_score = score
+                best_reason = reason
+
+        if best_score >= 90.0:
+            # All candidates in high tier (>= 90); e.g. identical names or close variations
+            top_hits = [h for h in scored_hits if h[1] >= 90.0]
+        elif best_score >= 75.0:
+            top_hits = [h for h in scored_hits if h[1] >= best_score - 5.0]
+        else:
+            top_hits = []
+
+        # Keep bottom-up order on equal score, prioritizing highest score first
+        top_hits.sort(key=lambda h: (-h[1], -h[0].row_index))
+
+        pending_name_pools[ext_idx] = (best_score, best_reason, top_hits)
+        for base, _, _ in top_hits:
+            base_contention_counts[base.row_index] = base_contention_counts.get(base.row_index, 0) + 1
+
+    # Assign remaining client rows (bottom-up priority)
+    for ext_idx, ext in enumerate(extracted):
+        if initial_results[ext_idx] is not None:
+            continue
+
+        best_score, best_reason, top_hits = pending_name_pools[ext_idx]
+        if not top_hits:
+            initial_results[ext_idx] = MatchResult(
                 match_status=MatchStatus.UNMATCHED,
                 match_score=0.0,
                 base_code=None,
@@ -119,11 +157,78 @@ def match_employees(
                 base_row_index=None,
                 extracted=ext,
                 confirmed=False,
-                match_reason=best_reason if "best_reason" in locals() else "UNMATCHED",
+                match_reason=best_reason,
             )
+            continue
+
+        # Select first unconsumed candidate (bottom-most / highest score), fallback to top candidate if all consumed
+        available_hits = [h for h in top_hits if h[0].row_index not in matched_base_indices]
+        chosen_base, chosen_score, chosen_reason = available_hits[0] if available_hits else top_hits[0]
+
+        has_multiple_base_matches = len(top_hits) >= 2
+        has_client_contention = any(base_contention_counts.get(b.row_index, 0) >= 2 for b, _, _ in top_hits)
+
+        if has_multiple_base_matches or has_client_contention:
+            candidates = [
+                _to_candidate(b, sc, is_newest=(i == 0))
+                for i, (b, sc, _) in enumerate(top_hits)
+            ]
+            reason_code = (
+                "AMBIGUOUS_DUPLICATE_NAME"
+                if (has_client_contention and not has_multiple_base_matches)
+                else "DUPLICATE_BASE_NAME"
+                if (has_multiple_base_matches and not has_client_contention)
+                else "AMBIGUOUS_DUPLICATE_NAME"
+            )
+            initial_results[ext_idx] = MatchResult(
+                match_status=MatchStatus.FUZZY_REVIEW,
+                match_score=chosen_score,
+                base_code=chosen_base.code,
+                base_name=chosen_base.name,
+                base_row_index=chosen_base.row_index,
+                extracted=ext,
+                confirmed=False,
+                match_reason=reason_code,
+                candidate_matches=candidates,
+            )
+            matched_base_indices.add(chosen_base.row_index)
+        elif chosen_score >= 90.0:
+            initial_results[ext_idx] = MatchResult(
+                match_status=MatchStatus.FUZZY_HIGH,
+                match_score=chosen_score,
+                base_code=chosen_base.code,
+                base_name=chosen_base.name,
+                base_row_index=chosen_base.row_index,
+                extracted=ext,
+                confirmed=True,
+                match_reason=chosen_reason,
+            )
+            matched_base_indices.add(chosen_base.row_index)
+        else:
+            initial_results[ext_idx] = MatchResult(
+                match_status=MatchStatus.FUZZY_REVIEW,
+                match_score=chosen_score,
+                base_code=chosen_base.code,
+                base_name=chosen_base.name,
+                base_row_index=chosen_base.row_index,
+                extracted=ext,
+                confirmed=False,
+                match_reason=chosen_reason,
+                candidate_matches=[_to_candidate(chosen_base, chosen_score, is_newest=True)],
+            )
+            matched_base_indices.add(chosen_base.row_index)
+
+    # --- Finalize wages & totals in original extracted order ---
+    matches: list[MatchResult] = []
+    unmatched_client: list[MatchResult] = []
+
+    for ext, match_result in zip(extracted, initial_results):
+        assert match_result is not None
+
+        if match_result.match_status == MatchStatus.UNMATCHED:
             unmatched_client.append(match_result)
 
-        # --- PF Wage Derivation ---
+        # PF Wage Derivation
         if ext.pf_wage is not None:
             pf_wage = ext.pf_wage
             pf_wage_source = "EXTRACTED"
@@ -137,14 +242,14 @@ def match_employees(
         match_result.pf_wage = pf_wage
         match_result.pf_wage_source = pf_wage_source
 
-        # --- Carry over pay fields (None stays None, never 0 for missing) ---
+        # Carry over pay fields (None stays None, never 0 for missing)
         match_result.pay_days = ext.present_days
         match_result.gross_wage = ext.gross_wages
         match_result.esi_wage = ext.esi_wage
 
         matches.append(match_result)
 
-    # --- Calculate totals ---
+    # Calculate totals
     matched_count = sum(
         1
         for m in matches
